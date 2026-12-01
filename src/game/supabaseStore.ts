@@ -72,6 +72,13 @@ export class SupabaseRoomStore extends Observable implements GameStore {
           this.set({ mySubmissions: { ...this.snap.mySubmissions, [roundId]: [...allocation] } });
           await this.refreshCore();
         },
+        saveDraft: async (roundId, allocation) => {
+          try {
+            await rpc('save_draft', { p_round_id: roundId, p_allocation: allocation });
+          } catch {
+            /* drafts are best-effort; the next edit retries */
+          }
+        },
       };
     }
   }
@@ -206,7 +213,7 @@ export class SupabaseRoomStore extends Observable implements GameStore {
     if (!this.playerId) return;
     const rows = await fetchAll('submissions', 'player_id', this.playerId);
     const mine: Record<string, number[]> = {};
-    for (const r of rows) mine[r.round_id] = r.allocation;
+    for (const r of rows) if (r.locked !== false) mine[r.round_id] = r.allocation; // drafts are not "deployed"
     this.set({ mySubmissions: { ...this.snap.mySubmissions, ...mine } });
   }
 

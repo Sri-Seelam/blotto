@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { equalAllocation, randomAllocation } from '../lib/strategies';
 import type { Round } from '../lib/types';
-import { Countdown } from './Countdown';
+import { Countdown, useRemaining } from './Countdown';
 import { ArmyBars, Garrison, TowerArt } from './Tower';
 import { Button, Modal } from './ui';
 import { RuleCard } from './RuleCard';
@@ -138,10 +138,12 @@ export function Battlefield({
   round,
   offsetMs,
   onSubmit,
+  onDraft,
 }: {
   round: Round;
   offsetMs: number;
   onSubmit: (allocation: number[]) => Promise<void>;
+  onDraft?: (allocation: number[]) => Promise<void>;
 }) {
   const T = round.towerValues.length;
   const S = round.soldiers;
@@ -201,7 +203,27 @@ export function Battlefield({
     }
   };
 
-  const status = remaining === 0 ? 'ready' : 'more';
+  // Save a secret draft on the server shortly after each change, so the army
+  // still counts if time runs out (even if this phone has gone to sleep).
+  useEffect(() => {
+    if (!onDraft) return;
+    const t = setTimeout(() => void onDraft(alloc), 1200);
+    return () => clearTimeout(t);
+  }, [alloc]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-submit whatever is placed when the timer reaches zero.
+  const msLeft = useRemaining(round, offsetMs);
+  const autoSent = useRef(false);
+  const [autoNote, setAutoNote] = useState(false);
+  useEffect(() => {
+    if (autoSent.current || msLeft > 400 || used === 0) return;
+    autoSent.current = true;
+    setAutoNote(true);
+    setConfirm(false);
+    void onSubmit(alloc).catch(() => onDraft?.(alloc));
+  }, [msLeft]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const status = used > 0 ? 'ready' : 'empty';
   return (
     <div className="@container flex flex-col gap-4">
       <div className="panel sticky top-2 z-20 flex flex-wrap items-center gap-4 p-3 @xl:p-4" style={{ background: 'rgba(11,17,32,0.97)' }}>
@@ -255,13 +277,25 @@ export function Battlefield({
       </div>
 
       <div className="sticky bottom-2 z-20">
-        <Button variant="gold" size="xl" className="w-full" disabled={status !== 'ready'} onClick={() => setConfirm(true)}>
-          {status === 'ready' ? '⚔ Deploy army' : `Assign ${remaining} more soldier${remaining === 1 ? '' : 's'} to deploy`}
+        <Button variant="gold" size="xl" className="w-full" disabled={status !== 'ready' || autoNote} onClick={() => setConfirm(true)}>
+          {autoNote
+            ? 'Time’s up — deploying your army…'
+            : status !== 'ready'
+              ? 'Place soldiers on the towers'
+              : remaining === 0
+                ? '⚔ Deploy army'
+                : `⚔ Deploy army (${remaining} soldier${remaining === 1 ? '' : 's'} unused)`}
         </Button>
+        <p className="mt-1.5 text-center text-[11px] text-stone-400">If time runs out, whatever you have placed is deployed automatically.</p>
       </div>
 
       <Modal open={confirm} onClose={() => !busy && setConfirm(false)} title="Lock in your army?">
         <p className="mb-4 text-sm text-stone-300">Once deployed, your strategy is final for this round and stays secret until the host reveals the battle.</p>
+        {remaining > 0 && (
+          <p className="mb-4 rounded-lg bg-gold-400/10 px-3 py-2 text-sm text-gold-200">
+            You still have {remaining} soldier{remaining === 1 ? '' : 's'} unplaced. They won’t fight.
+          </p>
+        )}
         <div className="mb-4 rounded-xl bg-ink-950/60 p-3">
           <ArmyBars allocation={alloc} values={round.towerValues} soldiers={S} height={70} />
         </div>

@@ -60,6 +60,9 @@ beforeAll(async () => {
   const upgrade = readFileSync('supabase/migrations/20261201000000_round_rules.sql', 'utf8');
   await db.exec(upgrade);
   await db.exec(upgrade); // the upgrade must be safe to run twice
+  const drafts = readFileSync('supabase/migrations/20261201120000_drafts_autosubmit.sql', 'utf8');
+  await db.exec(drafts);
+  await db.exec(drafts);
 }, 60_000);
 
 async function compareWithEngine(roundId: string, values: number[]) {
@@ -134,8 +137,7 @@ describe('Supabase migration', () => {
   it('validates every submission on the server', async () => {
     const [round] = await as<any>(P[0], 'select * from rounds');
     const id = round.id;
-    await fails(rpc(P[0], 'submit_strategy', [id, arr([20, 20, 20, 20, 19])]), /wrong_total/);
-    await fails(rpc(P[0], 'submit_strategy', [id, arr([20, 20, 20, 20, 21])]), /wrong_total/);
+    await fails(rpc(P[0], 'submit_strategy', [id, arr([20, 20, 20, 20, 21])]), /too_many_soldiers/);
     await fails(rpc(P[0], 'submit_strategy', [id, arr([-1, 21, 20, 20, 40])]), /negative_value/);
     await fails(rpc(P[0], 'submit_strategy', [id, arr([25, 25, 25, 25])]), /wrong_tower_count/);
     await fails(rpc(P[0], 'submit_strategy', [id, '{{50,50},{0,0}}']), /malformed_allocation/);
@@ -278,6 +280,43 @@ describe('Supabase migration', () => {
     // the Deadly Defeats example from the rules: lose towers 2, 3, 4, 7, 8 → −15
     const [ex] = await su<any>(`select * from private.battle('{10,0,0,0,10,10,0,0,10,10}', '{0,5,5,5,0,0,5,5,0,0}', '{1,2,3,4,5,6,7,8,9,10}', 'deadly')`);
     expect([ex.sa, ex.sb, ex.towers]).toEqual([31 - 15, 24 - 10, 'ABBBAABBAA']);
+  });
+
+  it('partial armies, secret drafts, and auto-submit at the deadline', async () => {
+    const V10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    await rpc(HOST, 'reveal_round', [roomId]);
+    await rpc(HOST, 'start_round', [roomId, 100, arr(V10), 60, 'standard']);
+    const [round] = await su<any>(`select * from rounds where room_id = $1 and status = 'active'`, [roomId]);
+    await su(`update players set last_seen = now()`);
+    const half = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5]; // 50 of 100 soldiers
+
+    expect(await rpc(P[0], 'save_draft', [round.id, arr(half)])).toMatchObject({ ok: true });
+    expect(await rpc(P[0], 'save_draft', [round.id, arr([10, 0, 0, 0, 0, 0, 0, 0, 0, 30])])).toMatchObject({ ok: true }); // overwrite
+    await fails(rpc(P[0], 'save_draft', [round.id, arr([60, 60, 0, 0, 0, 0, 0, 0, 0, 0])]), /too_many_soldiers/);
+    await rpc(P[1], 'save_draft', [round.id, arr(new Array(10).fill(0))]); // empty draft
+    await rpc(P[2], 'save_draft', [round.id, arr(half)]);
+    await rpc(P[2], 'submit_strategy', [round.id, arr([0, 0, 0, 0, 0, 0, 0, 0, 50, 50])]); // lock replaces draft
+    expect((await rpc(P[3], 'submit_strategy', [round.id, arr(half)])).resolved).toBe(false); // partial lock-in
+
+    // drafts are secret and don't count as "deployed"
+    expect((await as(HOST, 'select * from submissions where round_id = $1', [round.id])).length).toBe(0);
+    expect((await as<any>(P[0], 'select locked from submissions where round_id = $1', [round.id]))[0].locked).toBe(false);
+    expect((await as(P[5], 'select * from submission_flags where round_id = $1', [round.id])).length).toBe(2);
+    expect((await su<any>(`select submitted_count from rounds where id = $1`, [round.id]))[0].submitted_count).toBe(2);
+    expect(await rpc(P[2], 'save_draft', [round.id, arr(half)])).toMatchObject({ ok: true }); // ignored after lock
+
+    // time runs out
+    await su(`update rounds set ends_at = now() - interval '5 seconds' where id = $1`, [round.id]);
+    expect(await rpc(P[0], 'save_draft', [round.id, arr(half)])).toMatchObject({ ok: false, error: 'round_closed' });
+    expect((await rpc(P[4], 'tick_round', [roomId])).resolved).toBe(true);
+    const res = await su<any>(`select r.player_id, r.submitted, s.allocation from round_results r
+      left join submissions s on s.round_id = r.round_id and s.player_id = r.player_id where r.round_id = $1`, [round.id]);
+    const of = (i: number) => res.find((r: any) => r.player_id === playerIds[i]);
+    expect(of(0)).toMatchObject({ submitted: true, allocation: [10, 0, 0, 0, 0, 0, 0, 0, 0, 30] }); // auto-submitted draft
+    expect(of(1)).toMatchObject({ submitted: false, allocation: null }); // empty draft discarded
+    expect(of(2)).toMatchObject({ submitted: true, allocation: [0, 0, 0, 0, 0, 0, 0, 0, 50, 50] });
+    expect(of(3)).toMatchObject({ submitted: true, allocation: half });
+    await compareWithEngine(round.id, V10);
   });
 
   it('PIN rejoin moves a player (and their score) to a new device; brute force is locked out', async () => {

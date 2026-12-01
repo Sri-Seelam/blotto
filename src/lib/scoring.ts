@@ -3,7 +3,8 @@ import type { Matchup, Outcome, RoundResult } from './types';
 
 /**
  * Validation identical to private.allocation_error() in the database.
- * Returns an error code, or null when the allocation is valid.
+ * Any whole, non-negative numbers using AT MOST `soldiers` are valid
+ * (unplaced soldiers simply don't fight). Returns an error code or null.
  */
 export function validateAllocation(alloc: unknown, towers: number, soldiers: number): string | null {
   if (!Array.isArray(alloc)) return 'missing_allocation';
@@ -15,7 +16,7 @@ export function validateAllocation(alloc: unknown, towers: number, soldiers: num
     if (v < 0) return 'negative_value';
     total += v;
   }
-  if (total !== soldiers) return 'wrong_total';
+  if (total > soldiers) return 'too_many_soldiers';
   return null;
 }
 

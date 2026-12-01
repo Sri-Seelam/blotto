@@ -44,13 +44,14 @@ describe('playMatch', () => {
 });
 
 describe('validateAllocation', () => {
-  it('accepts exactly 100 non-negative integers over 5 towers', () => {
+  it('accepts up to 100 non-negative integers over 5 towers', () => {
     expect(validateAllocation([20, 20, 20, 20, 20], 5, 100)).toBeNull();
     expect(validateAllocation([0, 0, 0, 0, 100], 5, 100)).toBeNull();
   });
   it('rejects invalid armies', () => {
-    expect(validateAllocation([20, 20, 20, 20, 19], 5, 100)).toBe('wrong_total');
-    expect(validateAllocation([20, 20, 20, 20, 21], 5, 100)).toBe('wrong_total');
+    expect(validateAllocation([20, 20, 20, 20, 19], 5, 100)).toBeNull(); // fewer is allowed
+    expect(validateAllocation([0, 0, 0, 0, 0], 5, 100)).toBeNull();
+    expect(validateAllocation([20, 20, 20, 20, 21], 5, 100)).toBe('too_many_soldiers');
     expect(validateAllocation([-1, 21, 20, 20, 40], 5, 100)).toBe('negative_value');
     expect(validateAllocation([25, 25, 25, 25], 5, 100)).toBe('wrong_tower_count');
     expect(validateAllocation([20.5, 19.5, 20, 20, 20], 5, 100)).toBe('malformed_allocation');

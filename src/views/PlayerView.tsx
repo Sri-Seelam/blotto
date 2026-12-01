@@ -96,7 +96,13 @@ export function PlayerView({ store, pin, footer }: { store: GameStore; pin?: str
       )}
 
       {room.status === 'active' && round && !submitted && store.player && (
-        <Battlefield key={round.id} round={round} offsetMs={s.clockOffsetMs} onSubmit={(a) => store.player!.submit(round.id, a).catch((e) => Promise.reject(new Error(errorText(e.message))))} />
+        <Battlefield
+          key={round.id}
+          round={round}
+          offsetMs={s.clockOffsetMs}
+          onSubmit={(a) => store.player!.submit(round.id, a).catch((e) => Promise.reject(new Error(errorText(e.message))))}
+          onDraft={(a) => store.player!.saveDraft(round.id, a)}
+        />
       )}
 
       {room.status === 'active' && round && submitted && (

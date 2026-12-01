@@ -33,7 +33,10 @@ export interface HostActions {
 }
 
 export interface PlayerActions {
+  /** lock in (final) */
   submit(roundId: string, allocation: number[]): Promise<void>;
+  /** save a secret draft; it counts automatically if time runs out */
+  saveDraft(roundId: string, allocation: number[]): Promise<void>;
 }
 
 export interface GameStore {

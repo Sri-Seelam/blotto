@@ -78,7 +78,7 @@ export function Leaderboard({
               {s.battles} battles
             </span>
             <span className={`w-16 text-right font-display font-black tabular-nums text-gold-300 ${big ? 'text-2xl' : 'text-lg'}`} title="Average tower points per battle">
-              <CountUp value={s.avg} />
+              {s.battles > 0 ? <CountUp value={s.avg} /> : '—'}
             </span>
           </motion.li>
         );

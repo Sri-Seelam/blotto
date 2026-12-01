@@ -44,6 +44,7 @@ export class DemoEngine {
   private players: Player[] = [];
   private rounds: Round[] = [];
   private subs = new Map<string, Map<string, Submission>>();
+  private drafts = new Map<string, Map<string, number[]>>();
   private reveals = new Map<string, RoundReveal>();
   private styles = new Map<string, BotStyle>();
   private timers = new Set<ReturnType<typeof setTimeout>>();
@@ -81,6 +82,12 @@ export class DemoEngine {
       submit: async (roundId, allocation) => {
         await sleep(150);
         this.submit(this.humanId, roundId, allocation);
+      },
+      saveDraft: async (roundId, allocation) => {
+        const round = this.rounds.find((r) => r.id === roundId);
+        if (!round || round.status !== 'active' || validateAllocation(allocation, round.towerValues.length, round.soldiers)) return;
+        if (!this.drafts.has(roundId)) this.drafts.set(roundId, new Map());
+        this.drafts.get(roundId)!.set(this.humanId, [...allocation]);
       },
     };
     this.interval = setInterval(() => this.tick(), 250);
@@ -266,6 +273,10 @@ export class DemoEngine {
   private resolve(round: Round) {
     if (round.status !== 'active') return;
     const map = this.subs.get(round.id)!;
+    // a draft with at least one soldier counts when time runs out (same as the server)
+    for (const [pid, alloc] of this.drafts.get(round.id) ?? []) {
+      if (!map.has(pid) && alloc.some((x) => x > 0)) map.set(pid, { roundId: round.id, playerId: pid, allocation: alloc, submittedAt: iso(Date.now()) });
+    }
     const live = this.players.filter((p) => !p.kicked);
     const entries = live.map((p) => ({ playerId: p.id, allocation: map.get(p.id)?.allocation ?? null }));
     const { results, matchups } = scoreRound(round.id, entries, round.towerValues, round.rule);

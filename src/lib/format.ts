@@ -28,6 +28,7 @@ export function errorText(code: string | undefined | null): string {
     round_closed: 'Too late — this round has closed.',
     already_submitted: 'You already submitted this round.',
     wrong_total: 'You must deploy exactly all of your soldiers.',
+    too_many_soldiers: 'That’s more soldiers than you have.',
     wrong_tower_count: 'The towers changed. Reload and try again.',
     negative_value: 'Soldier counts can’t be negative.',
     not_host: 'Only the host can do that.',

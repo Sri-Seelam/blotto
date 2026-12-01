@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { SimulationOutput } from '../../lib/simulation';
 import type { Player, Round, RoundReveal } from '../../lib/types';
 import { buildRoundData, Empty, Segmented } from './common';
+import { RULE_INFO } from '../../lib/rules';
 import { GameTheoryTab } from './GameTheoryTab';
 import { MatchupMatrix, StrategyHeatmap } from './HeatmapTab';
 import { OverviewTab } from './OverviewTab';
@@ -70,7 +71,7 @@ export function AnalyticsDashboard({
         )}
       </div>
       <div className="text-xs text-stone-400">
-        Round {round.number}: {round.soldiers} soldiers, towers worth [{round.towerValues.join(', ')}], {data.entries.length} armies.
+        Round {round.number} ({RULE_INFO[round.rule].name}): {round.soldiers} soldiers, towers worth [{round.towerValues.join(', ')}], {data.entries.length} armies.
       </div>
       {tab === 'overview' && <OverviewTab data={data} highlightId={highlightId} />}
       {tab === 'heatmap' && <StrategyHeatmap data={data} highlightId={highlightId} />}

@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorText, half } from '../lib/format';
 import type { GameSettings } from '../lib/types';
-import { activePlayers, currentRound, isOnline, roundStandings, standings } from '../game/derived';
+import { activePlayers, avgPerBattle, currentRound, formatAvg, isOnline, roundStandings, standings } from '../game/derived';
 import { useSnapshot, type GameStore } from '../game/store';
 import { AnalyticsDashboard } from '../components/analytics/AnalyticsDashboard';
 import { BattleAnimation } from '../components/BattleAnimation';
@@ -12,6 +12,8 @@ import { RoomCodeCard } from '../components/RoomCodeCard';
 import { SettingsEditor, settingsProblem } from '../components/SettingsEditor';
 import { ArmyBars, TowerArt } from '../components/Tower';
 import { Button, ConnectionDot, Logo, Modal, Panel, Pill } from '../components/ui';
+import { RuleCard } from '../components/RuleCard';
+import { ROUND_PLAN, RULE_INFO } from '../lib/rules';
 
 type Tab = 'arena' | 'leaderboard' | 'analytics' | 'players';
 
@@ -32,6 +34,16 @@ export function HostView({ store, toolbar, banner }: { store: GameStore; toolbar
     if (room && (!edited.current || room.status !== 'lobby')) setSettings(room.settings);
     if (room && room.status !== 'lobby') edited.current = false;
   }, [room?.settings, room?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // follow the round plan: round 1 standard, then the variations
+  useEffect(() => {
+    if (!room || room.status !== 'lobby') return;
+    const planned = ROUND_PLAN[room.currentRound];
+    if (planned && room.settings.rule !== planned) {
+      edited.current = true;
+      setSettings({ ...room.settings, rule: planned });
+    }
+  }, [room?.status, room?.currentRound]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // push edited settings so players see the next round's rules in their lobby
   useEffect(() => {
@@ -122,7 +134,7 @@ export function HostView({ store, toolbar, banner }: { store: GameStore; toolbar
 
       {tab === 'leaderboard' && (
         <Panel title="Leaderboard">
-          <Leaderboard after={standings(s.players)} limit={60} big />
+          <Leaderboard after={standings(s)} limit={60} big />
         </Panel>
       )}
       {tab === 'analytics' && <AnalyticsDashboard rounds={s.rounds} reveals={s.reveals} players={s.players} />}
@@ -212,7 +224,7 @@ function TowerRow({ values }: { values: number[] }) {
   return (
     <div className="flex items-end justify-center gap-2">
       {values.map((v, i) => (
-        <div key={i} className="w-16 sm:w-20">
+        <div key={i} className="min-w-0 flex-1" style={{ maxWidth: 80 }}>
           <TowerArt value={v} scale={maxV === minV ? 0.6 : (v - minV) / (maxV - minV)} owner="gold" />
         </div>
       ))}
@@ -245,6 +257,9 @@ function Lobby({
       <div className="flex flex-col gap-4">
         <RoomCodeCard code={s.room!.code} demo={demo} />
         <Panel title={`Rules for round ${nextNo}`}>
+          <div className="mb-4">
+            <RuleCard rule={settings.rule} showWatch />
+          </div>
           <TowerRow values={settings.towerValues} />
           <div className="mt-4">
             <SettingsEditor value={settings} onChange={onSettings} disabled={busy} />
@@ -267,7 +282,7 @@ function Lobby({
         </Panel>
         {nextNo > 1 && (
           <Panel title="Standings so far">
-            <Leaderboard after={standings(s.players)} limit={5} />
+            <Leaderboard after={standings(s)} limit={5} />
           </Panel>
         )}
         <Button variant="gold" size="xl" disabled={busy || !!problem || live.length < 2} onClick={onStart}>
@@ -305,7 +320,10 @@ function ActiveRound({ s, busy, onEnd, onKick }: { s: Snap; busy: boolean; onEnd
         </Button>
       </Panel>
       <div className="flex flex-col gap-4">
-        <Panel title={`${round.soldiers} soldiers · ${round.towerValues.length} towers`}>
+        <Panel title={`${RULE_INFO[round.rule].name} · ${round.soldiers} soldiers · ${round.towerValues.length} towers`}>
+          <div className="mb-4">
+            <RuleCard rule={round.rule} />
+          </div>
           <TowerRow values={round.towerValues} />
         </Panel>
         <Panel title="Who has deployed">
@@ -354,10 +372,10 @@ function Revealed({ s, busy, onNext, onAnalytics }: { s: Snap; busy: boolean; on
   const ranked = useMemo(() => (reveal ? roundStandings(reveal, s.players) : []), [reveal, s.players]);
   const before = useMemo(() => {
     if (!reveal) return undefined;
-    const b = standings(s.players, reveal);
-    return b.some((x) => x.points > 0) ? b : undefined; // first round: nothing to move from
-  }, [reveal, s.players]);
-  const after = useMemo(() => standings(s.players), [s.players]);
+    const b = standings(s, round.id);
+    return b.some((x) => x.battles > 0) ? b : undefined; // first round: nothing to move from
+  }, [reveal, s, round.id]);
+  const after = useMemo(() => standings(s), [s]);
   if (!reveal) return <Center>Loading results…</Center>;
   const [a, b] = ranked;
   const top = ranked.slice(0, 5);
@@ -366,11 +384,12 @@ function Revealed({ s, busy, onNext, onAnalytics }: { s: Snap; busy: boolean; on
       <div className="flex flex-col gap-4">
         {a && b && a.allocation && b.allocation ? (
           <BattleAnimation
-            title={`Round ${round.number} · the top two clash`}
+            title={`Round ${round.number} · ${RULE_INFO[round.rule].name} · the top two clash`}
             red={{ name: a.player?.nickname ?? '#1', allocation: a.allocation }}
             blue={{ name: b.player?.nickname ?? '#2', allocation: b.allocation }}
             values={round.towerValues}
             soldiers={round.soldiers}
+            rule={round.rule}
           />
         ) : (
           <Panel>Not enough armies for a battle this round.</Panel>
@@ -390,10 +409,12 @@ function Revealed({ s, busy, onNext, onAnalytics }: { s: Snap; busy: boolean; on
                     <span className="mr-1 font-display text-gold-300">#{t.rank}</span>
                     {t.player?.nickname}
                   </span>
-                  <span className="font-display text-xl font-black text-gold-300">{t.result.points}</span>
+                  <span className="font-display text-xl font-black text-gold-300" title="Average tower points per battle">
+                    {formatAvg(avgPerBattle(t.result.towerPoints2, t.result.matches))}
+                  </span>
                 </div>
                 <div className="text-xs text-stone-400">
-                  {t.result.wins}W {t.result.draws}D {t.result.losses}L · {half(t.result.towerPoints2)} tower pts
+                  {half(t.result.towerPoints2)} pts in {t.result.matches} battles
                 </div>
                 {t.allocation && <ArmyBars allocation={t.allocation} values={round.towerValues} soldiers={round.soldiers} height={34} />}
               </motion.div>
@@ -419,7 +440,7 @@ function Revealed({ s, busy, onNext, onAnalytics }: { s: Snap; busy: boolean; on
 }
 
 function Closed({ s, onAnalytics }: { s: Snap; onAnalytics: () => void }) {
-  const final = standings(s.players);
+  const final = standings(s);
   const podium = final.slice(0, 3);
   const order = [1, 0, 2].filter((i) => podium[i]);
   return (
@@ -436,7 +457,7 @@ function Closed({ s, onAnalytics }: { s: Snap; onAnalytics: () => void }) {
               className="flex w-36 flex-col items-center gap-2"
             >
               <div className="max-w-full truncate font-display text-lg font-bold text-stone-100">{podium[i].player.nickname}</div>
-              <div className="font-display text-2xl font-black text-gold-300">{podium[i].points}</div>
+              <div className="font-display text-2xl font-black text-gold-300">{formatAvg(podium[i].avg)}</div>
               <div
                 className="flex w-full items-start justify-center rounded-t-xl pt-2 font-display text-3xl font-black text-ink-950"
                 style={{ height: [140, 100, 70][i], background: ['#F5D27A', '#C9D1DE', '#D79A5B'][i] }}
@@ -461,6 +482,7 @@ function Closed({ s, onAnalytics }: { s: Snap; onAnalytics: () => void }) {
 
 function PlayersTable({ s, onKick }: { s: Snap; onKick: (id: string) => void }) {
   const round = currentRound(s);
+  const avg = new Map(standings(s).map((x) => [x.player.id, x.avg]));
   const flags = new Set(round ? s.flags[round.id] ?? [] : []);
   const rows = [...s.players].sort((a, b) => Number(a.kicked) - Number(b.kicked) || a.joinedAt.localeCompare(b.joinedAt));
   return (
@@ -472,7 +494,7 @@ function PlayersTable({ s, onKick }: { s: Snap; onKick: (id: string) => void }) 
               <th className="py-2">Nickname</th>
               <th>Connection</th>
               <th>This round</th>
-              <th className="text-right">Points</th>
+              <th className="text-right">Avg / battle</th>
               <th />
             </tr>
           </thead>
@@ -482,7 +504,7 @@ function PlayersTable({ s, onKick }: { s: Snap; onKick: (id: string) => void }) 
                 <td className={`py-2 font-semibold ${p.kicked ? 'text-stone-500 line-through' : 'text-stone-200'}`}>{p.nickname}</td>
                 <td>{p.kicked ? <Pill tone="red">Removed</Pill> : isOnline(p, s.clockOffsetMs) ? <Pill tone="green">Online</Pill> : <Pill tone="stone">Away</Pill>}</td>
                 <td>{round?.status === 'active' ? (flags.has(p.id) ? <Pill>Deployed</Pill> : <Pill tone="stone">Thinking</Pill>) : '—'}</td>
-                <td className="text-right font-display font-bold text-gold-300">{p.totalPoints}</td>
+                <td className="text-right font-display font-bold text-gold-300">{p.kicked ? '—' : formatAvg(avg.get(p.id) ?? 0)}</td>
                 <td className="text-right">
                   {!p.kicked && (
                     <Button size="sm" variant="danger" onClick={() => onKick(p.id)}>

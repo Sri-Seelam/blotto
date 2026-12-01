@@ -39,6 +39,8 @@ export function errorText(code: string | undefined | null): string {
     invalid_duration: 'Round length must be between 15 and 900 seconds.',
     invalid_tower_count: 'Use between 2 and 10 towers.',
     invalid_tower_value: 'Tower values must be whole numbers from 1 to 100.',
+    invalid_rule: 'Unknown round type.',
+    cannot_change_now: 'Settings can’t change while a round is running.',
     not_authenticated: 'Could not start a session. Check your connection and that anonymous sign-ins are enabled.',
     too_many_rooms: 'Too many rooms created recently. Try again later.',
   };

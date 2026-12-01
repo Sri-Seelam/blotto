@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import type { ReactNode } from 'react';
 import { errorText, ordinal } from '../lib/format';
-import { currentRound, latestRevealedRound, standings } from '../game/derived';
+import { currentRound, formatAvg, latestRevealedRound, standings } from '../game/derived';
 import { useSnapshot, type GameStore } from '../game/store';
 import { Battlefield } from '../components/Battlefield';
 import { Countdown } from '../components/Countdown';
@@ -9,6 +9,7 @@ import { Leaderboard } from '../components/Leaderboard';
 import { PlayerResults } from '../components/PlayerResults';
 import { ArmyBars, TowerArt } from '../components/Tower';
 import { ConnectionDot, Crest, Logo, Panel, Pill } from '../components/ui';
+import { RuleCard } from '../components/RuleCard';
 
 export function PlayerView({ store, pin, footer }: { store: GameStore; pin?: string | null; footer?: ReactNode }) {
   const s = useSnapshot(store);
@@ -26,7 +27,7 @@ export function PlayerView({ store, pin, footer }: { store: GameStore; pin?: str
   if (!room || !me) return <Shell>{errorText(s.error ?? 'room_not_found')}</Shell>;
 
   const round = currentRound(s);
-  const total = standings(s.players).find((x) => x.player.id === me.id);
+  const total = standings(s).find((x) => x.player.id === me.id);
   const submitted = round ? s.mySubmissions[round.id] : undefined;
 
   return (
@@ -41,8 +42,8 @@ export function PlayerView({ store, pin, footer }: { store: GameStore; pin?: str
           </div>
         </div>
         <div className="text-right">
-          <div className="font-display text-xl font-black text-gold-300">{me.totalPoints}</div>
-          <div className="text-[10px] tracking-wider text-stone-400 uppercase">points</div>
+          <div className="font-display text-xl font-black text-gold-300">{formatAvg(total?.avg ?? 0)}</div>
+          <div className="text-[10px] tracking-wider text-stone-400 uppercase">avg / battle</div>
         </div>
         <ConnectionDot connection={s.connection} mode={store.mode} />
       </header>
@@ -60,7 +61,7 @@ export function PlayerView({ store, pin, footer }: { store: GameStore; pin?: str
           </div>
           {total && room.currentRound > 0 && (
             <Pill>
-              {ordinal(total.rank)} place · {total.points} points
+              {ordinal(total.rank)} place · {formatAvg(total.avg)} per battle
             </Pill>
           )}
           <div className="w-full max-w-md">
@@ -79,9 +80,12 @@ export function PlayerView({ store, pin, footer }: { store: GameStore; pin?: str
               })}
             </div>
           </div>
+          <div className="w-full max-w-md">
+            <RuleCard rule={room.settings.rule} roundNo={room.currentRound + 1} />
+          </div>
           <div className="max-w-md rounded-xl bg-ink-950/60 px-4 py-3 text-left text-sm text-stone-300">
-            <b className="text-gold-300">How to win:</b> split your soldiers among the towers. In every battle, the bigger army takes a tower and its points (a tie
-            splits them). Beat each classmate on points to win the battle: 3 leaderboard points for a win, 1 for a draw.
+            <b className="text-gold-300">How to win:</b> split your soldiers among the towers. Your army battles every classmate’s. Your score is the average
+            number of points you win per battle.
           </div>
           {pin && (
             <p className="text-xs text-stone-400">
@@ -132,13 +136,13 @@ export function PlayerView({ store, pin, footer }: { store: GameStore; pin?: str
           const r = latestRevealedRound(s);
           const rv = r ? s.reveals[r.id] : undefined;
           if (!r || !rv) return <Shell inline>Loading results…</Shell>;
-          return <PlayerResults key={r.id} round={r} reveal={rv} players={s.players} meId={me.id} />;
+          return <PlayerResults key={r.id} round={r} reveal={rv} snap={s} meId={me.id} />;
         })()}
 
       {room.status === 'closed' && (
         <Panel title="Final standings">
           {total && <p className="mb-3 text-center font-display text-2xl font-black text-gold-300">You finished {ordinal(total.rank)}</p>}
-          <Leaderboard after={standings(s.players)} highlightId={me.id} limit={15} />
+          <Leaderboard after={standings(s)} highlightId={me.id} limit={15} />
         </Panel>
       )}
       {footer}

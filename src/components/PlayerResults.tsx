@@ -3,8 +3,9 @@ import { Bar, BarChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } fro
 import { averageAllocation, classify } from '../lib/analytics';
 import { half, ordinal, pct } from '../lib/format';
 import { playMatch, winPercent } from '../lib/scoring';
-import type { Player, Round, RoundReveal } from '../lib/types';
-import { roundStandings, standings } from '../game/derived';
+import type { Round, RoundReveal } from '../lib/types';
+import type { RoomSnapshot } from '../game/store';
+import { avgPerBattle, formatAvg, roundStandings, standings } from '../game/derived';
 import { AXIS, Grid, TOOLTIP } from './analytics/common';
 import { BattleAnimation } from './BattleAnimation';
 import { Leaderboard } from './Leaderboard';
@@ -13,13 +14,14 @@ import { Panel, Pill, Stat } from './ui';
 
 type Tab = 'opponents' | 'towers' | 'class';
 
-export function PlayerResults({ round, reveal, players, meId }: { round: Round; reveal: RoundReveal; players: Player[]; meId: string }) {
+export function PlayerResults({ round, reveal, snap, meId }: { round: Round; reveal: RoundReveal; snap: RoomSnapshot; meId: string }) {
+  const players = snap.players;
   const values = round.towerValues;
   const ranked = useMemo(() => roundStandings(reveal, players), [reveal, players]);
   const mine = reveal.results.find((r) => r.playerId === meId);
   const myAlloc = reveal.submissions.find((s) => s.playerId === meId)?.allocation;
   const me = ranked.find((r) => r.result.playerId === meId);
-  const overall = standings(players);
+  const overall = standings(snap);
   const myOverall = overall.find((s) => s.player.id === meId);
   const others = ranked.filter((r) => r.result.playerId !== meId && r.allocation);
   const [tab, setTab] = useState<Tab>('opponents');
@@ -32,7 +34,7 @@ export function PlayerResults({ round, reveal, players, meId }: { round: Round; 
     () =>
       myAlloc
         ? others
-            .map((o) => ({ o, m: playMatch(myAlloc, o.allocation!, values) }))
+            .map((o) => ({ o, m: playMatch(myAlloc, o.allocation!, values, round.rule) }))
             .sort((a, b) => (a.m.result === b.m.result ? a.o.rank - b.o.rank : a.m.result === 'A' ? -1 : b.m.result === 'A' ? 1 : a.m.result === 'D' ? -1 : 1))
         : [],
     [myAlloc, others, values],
@@ -48,7 +50,7 @@ export function PlayerResults({ round, reveal, players, meId }: { round: Round; 
     return (
       <div className="flex flex-col gap-4">
         <Panel title={`Round ${round.number} results`}>
-          <p className="text-stone-300">You didn’t deploy an army this round, so you earned 0 points. Get ready for the next one!</p>
+          <p className="text-stone-300">You didn’t deploy an army this round, so it doesn’t count toward your average. Get ready for the next one!</p>
         </Panel>
         <Panel title="Leaderboard">
           <Leaderboard after={overall} highlightId={meId} limit={10} />
@@ -61,8 +63,8 @@ export function PlayerResults({ round, reveal, players, meId }: { round: Round; 
     <div className="@container flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
         <Stat label="Round rank" value={me ? ordinal(me.rank) : '—'} sub={`of ${ranked.length} armies`} />
-        <Stat label="Overall" value={myOverall ? ordinal(myOverall.rank) : '—'} sub={`${myOverall?.points ?? 0} points total`} />
-        <Stat label="W · D · L" value={`${mine.wins}·${mine.draws}·${mine.losses}`} tone="stone" sub={`+${mine.points} points this round`} />
+        <Stat label="Overall" value={myOverall ? ordinal(myOverall.rank) : '—'} sub={`${formatAvg(myOverall?.avg ?? 0)} avg overall`} />
+        <Stat label="Avg per battle" value={formatAvg(avgPerBattle(mine.towerPoints2, mine.matches))} tone="stone" sub={`${half(mine.towerPoints2)} tower pts this round`} />
         <Stat label="Win rate" value={pct(winPercent(mine) / 100)} tone="blue" sub={`${mine.matches} battles`} />
       </div>
 
@@ -83,6 +85,7 @@ export function PlayerResults({ round, reveal, players, meId }: { round: Round; 
             blue={{ name: foe.player?.nickname ?? 'Opponent', allocation: foe.allocation! }}
             values={values}
             soldiers={round.soldiers}
+            rule={round.rule}
             compact
           />
         </div>
@@ -138,7 +141,7 @@ export function PlayerResults({ round, reveal, players, meId }: { round: Round; 
               </button>
             ))}
           </div>
-          <p className="mt-2 text-xs text-stone-400">Coloured squares show the opponent’s soldiers per tower: red = you took it, blue = they did, grey = split.</p>
+          <p className="mt-2 text-xs text-stone-400">Coloured squares show the opponent’s soldiers per tower: red = you took it, blue = they did, grey = tie (0 points).</p>
         </Panel>
       )}
 

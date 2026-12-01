@@ -22,7 +22,7 @@ export function OverviewTab({ data, highlightId }: { data: RoundData; highlightI
   }));
   const [tower, setTower] = useState(T - 1);
   const hist = allocationHistogram(allocs, Math.min(tower, T - 1), soldiers, 10);
-  const dec = decisiveTowerRates(data.matchups, new Map(entries.map((e) => [e.player.id, e.allocation])), T);
+  const dec = decisiveTowerRates(data.matchups, new Map(entries.map((e) => [e.player.id, e.allocation])), values, data.rule);
   const ts = dec.map((t, i) => ({
     tower: `T${i + 1} (${values[i]})`,
     'Captured by the winner': +(t.winner * 100).toFixed(1),

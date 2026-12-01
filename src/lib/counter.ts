@@ -1,77 +1,128 @@
+import type { Rule } from './rules';
+import { playMatch } from './scoring';
+import { randomAllocation, seededRng } from './strategies';
+
 /**
- * Exact best response to a single fixed army.
+ * Best reply to one fixed army.
  *
- * For each tower we can LOSE it (cost 0), TIE it (cost = enemy soldiers, gain v)
- * or WIN it (cost = enemy soldiers + 1, gain 2v); gains are doubled points.
- * A knapsack over the soldier budget finds the largest possible doubled score.
- * We beat the enemy exactly when that score exceeds V = sum of tower values
- * (the enemy then holds 2V - score < V).
+ * Standard rule: EXACT. For each tower we win it (cost = enemy soldiers + 1,
+ * +v for us), tie it (cost = enemy soldiers, nobody scores) or give it up
+ * (cost 0, +v for them; nothing if they left it empty, since 0 v 0 is a tie).
+ * A knapsack over the soldier budget maximises our margin.
+ *
+ * Other rules (snowball, penalties, bonuses) have no simple formula, so we
+ * start from that knapsack answer and improve it by computer search; the
+ * result is the best army FOUND, not guaranteed optimal.
  */
 export interface CounterResult {
   allocation: number[];
-  /** our doubled points and theirs */
+  /** doubled points for us and the target */
   our2: number;
   their2: number;
   beats: boolean;
+  exact: boolean;
 }
 
-export function bestResponse(target: number[], values: number[], soldiers: number): CounterResult {
+function knapsack(target: number[], values: number[], soldiers: number): number[] {
   const T = values.length;
-  const NEG = -1;
-  // dp[c] = best doubled gain using exactly c soldiers (c <= soldiers)
+  const NEG = -Infinity;
   let dp = new Array<number>(soldiers + 1).fill(NEG);
   dp[0] = 0;
   const choice: Int8Array[] = [];
   for (let i = 0; i < T; i++) {
     const next = new Array<number>(soldiers + 1).fill(NEG);
     const ch = new Int8Array(soldiers + 1).fill(-1);
-    const options: [number, number, number][] = [
-      [0, 0, 0], // lose
-      [target[i], values[i], 1], // tie
-      [target[i] + 1, 2 * values[i], 2], // win
-    ];
+    const give = target[i] > 0 ? -values[i] : 0;
     for (let c = 0; c <= soldiers; c++) {
       if (dp[c] === NEG) continue;
-      for (const [cost, gain, k] of options) {
-        const nc = c + cost;
-        if (nc > soldiers) continue;
-        const val = dp[c] + gain;
-        if (val > next[nc]) {
-          next[nc] = val;
-          ch[nc] = k;
-        }
+      if (dp[c] + give > next[c]) {
+        next[c] = dp[c] + give;
+        ch[c] = 0;
+      }
+      // tie: match the enemy exactly, so neither side scores the tower
+      const tc = c + target[i];
+      if (target[i] > 0 && tc <= soldiers && dp[c] > next[tc]) {
+        next[tc] = dp[c];
+        ch[tc] = 2;
+      }
+      const nc = c + target[i] + 1;
+      if (nc <= soldiers && dp[c] + values[i] > next[nc]) {
+        next[nc] = dp[c] + values[i];
+        ch[nc] = 1;
       }
     }
     choice.push(ch);
     dp = next;
   }
-  // best total over all costs
   let bestC = 0;
   for (let c = 0; c <= soldiers; c++) if (dp[c] > dp[bestC]) bestC = c;
-  // reconstruct choices backwards
-  const picks = new Array<number>(T).fill(0);
+  const alloc = new Array<number>(T).fill(0);
   let c = bestC;
   for (let i = T - 1; i >= 0; i--) {
-    const k = choice[i][c];
-    picks[i] = k;
-    c -= k === 0 ? 0 : k === 1 ? target[i] : target[i] + 1;
+    if (choice[i][c] === 1) {
+      alloc[i] = target[i] + 1;
+      c -= target[i] + 1;
+    } else if (choice[i][c] === 2) {
+      alloc[i] = target[i];
+      c -= target[i];
+    }
   }
-  const allocation = picks.map((k, i) => (k === 0 ? 0 : k === 1 ? target[i] : target[i] + 1));
   // spare soldiers go to the most valuable tower we already win (keeps every result)
-  let spare = soldiers - allocation.reduce((s, v) => s + v, 0);
+  const spare = soldiers - alloc.reduce((s, v) => s + v, 0);
   if (spare > 0) {
     let host = -1;
-    for (let i = 0; i < T; i++) if (picks[i] === 2 && (host < 0 || values[i] > values[host])) host = i;
+    for (let i = 0; i < T; i++) if (alloc[i] > target[i] && (host < 0 || values[i] > values[host])) host = i;
     if (host < 0) host = values.indexOf(Math.max(...values));
-    allocation[host] += spare;
-    spare = 0;
+    alloc[host] += spare;
   }
-  // recompute the actual score after placing spares (spares can only help)
-  const V = values.reduce((s, v) => s + v, 0);
-  let our2 = 0;
-  for (let i = 0; i < T; i++) {
-    if (allocation[i] > target[i]) our2 += 2 * values[i];
-    else if (allocation[i] === target[i]) our2 += values[i];
+  return alloc;
+}
+
+function searchImprove(start: number[][], target: number[], values: number[], soldiers: number, rule: Rule, seed: number): number[] {
+  const rng = seededRng(seed);
+  const T = values.length;
+  const margin = (x: number[]) => {
+    const m = playMatch(x, target, values, rule);
+    return m.a2 - m.b2;
+  };
+  let best = start[0];
+  let bestM = margin(best);
+  const starts = [...start];
+  for (let k = 0; k < 10; k++) starts.push(randomAllocation(soldiers, T, rng));
+  for (const s of starts) {
+    let cur = [...s];
+    let curM = margin(cur);
+    for (let it = 0; it < 120; it++) {
+      let improved = false;
+      for (let tries = 0; tries < 40; tries++) {
+        const i = Math.floor(rng() * T);
+        const j = Math.floor(rng() * T);
+        if (i === j || cur[i] === 0) continue;
+        const amt = Math.min(cur[i], [1, 2, 3, 5, 10][Math.floor(rng() * 5)]);
+        const cand = [...cur];
+        cand[i] -= amt;
+        cand[j] += amt;
+        const m = margin(cand);
+        if (m > curM) {
+          cur = cand;
+          curM = m;
+          improved = true;
+        }
+      }
+      if (!improved) break;
+    }
+    if (curM > bestM) {
+      best = cur;
+      bestM = curM;
+    }
   }
-  return { allocation, our2, their2: 2 * V - our2, beats: our2 > V };
+  return best;
+}
+
+export function bestResponse(target: number[], values: number[], soldiers: number, rule: Rule = 'standard'): CounterResult {
+  let allocation = knapsack(target, values, soldiers);
+  const exact = rule === 'standard';
+  if (!exact) allocation = searchImprove([allocation, [...target]], target, values, soldiers, rule, 17 + target.reduce((s, v, i) => s + v * (i + 3), 0));
+  const m = playMatch(allocation, target, values, rule);
+  return { allocation, our2: m.a2, their2: m.b2, beats: m.a2 > m.b2, exact };
 }

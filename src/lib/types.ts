@@ -1,3 +1,5 @@
+import type { Rule } from './rules';
+
 export type RoomStatus = 'lobby' | 'active' | 'scored' | 'revealed' | 'closed';
 export type RoundStatus = 'active' | 'scored' | 'revealed';
 export type Outcome = 'A' | 'B' | 'D';
@@ -6,6 +8,7 @@ export interface GameSettings {
   soldiers: number;
   towerValues: number[];
   durationSec: number;
+  rule: Rule;
 }
 
 export interface Room {
@@ -42,6 +45,7 @@ export interface Round {
   soldiers: number;
   towerValues: number[];
   durationSec: number;
+  rule: Rule;
   startedAt: string;
   endsAt: string;
   resolvedAt: string | null;

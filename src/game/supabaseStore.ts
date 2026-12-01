@@ -5,7 +5,7 @@
  */
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { mapMatchup, mapPlayer, mapResult, mapRoom, mapRound, mapSubmission, rpc, supabase } from '../lib/supabase';
-import type { Player, Round, RoundReveal } from '../lib/types';
+import type { GameSettings, Player, Round, RoundReveal } from '../lib/types';
 import { Observable, type GameStore, type HostActions, type PlayerActions } from './store';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -46,11 +46,12 @@ export class SupabaseRoomStore extends Observable implements GameStore {
       await this.refreshCore();
     };
     if (role === 'host') {
-      const settingsArgs = (s: { soldiers: number; towerValues: number[]; durationSec: number }) => ({
+      const settingsArgs = (s: GameSettings) => ({
         p_room_id: roomId,
         p_soldiers: s.soldiers,
         p_tower_values: s.towerValues,
         p_duration: s.durationSec,
+        p_rule: s.rule,
       });
       this.host = {
         startRound: (s) => call('start_round', settingsArgs(s)),

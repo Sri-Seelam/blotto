@@ -1,3 +1,4 @@
+import { BUNDLES, DEADLY_PENALTY, type Rule } from './rules';
 import type { Matchup, Outcome, RoundResult } from './types';
 
 /**
@@ -18,45 +19,102 @@ export function validateAllocation(alloc: unknown, towers: number, soldiers: num
   return null;
 }
 
+export interface Extra {
+  label: string;
+  points: number;
+}
+
 export interface MatchDetail {
-  /** doubled tower points for A and B */
+  /** doubled total points for A and B (castle points + bonuses − penalties) */
   a2: number;
   b2: number;
   result: Outcome;
   /** per tower: who took it */
   towers: Outcome[];
+  /** armies actually present at each tower (differs from the allocation only in Soldier Snowball) */
+  effA: number[];
+  effB: number[];
+  /** reinforcements that arrived at each tower (Soldier Snowball) */
+  carryA: number[];
+  carryB: number[];
+  /** castle points only */
+  castleA: number;
+  castleB: number;
+  /** bonuses (positive) and penalties (negative) */
+  extrasA: Extra[];
+  extrasB: Extra[];
 }
 
-/** One battle. Larger army takes the tower; equal armies split its points. */
-export function playMatch(a: number[], b: number[], values: number[]): MatchDetail {
-  let a2 = 0;
-  let b2 = 0;
+/**
+ * One battle under the round's rule. The larger army takes a tower and its
+ * points; a tie scores 0 for both. Mirrors private.battle() in the database.
+ */
+export function playMatch(a: number[], b: number[], values: number[], rule: Rule = 'standard'): MatchDetail {
+  const T = values.length;
+  const effA = a.slice(0, T);
+  const effB = b.slice(0, T);
+  const carryA = new Array<number>(T).fill(0);
+  const carryB = new Array<number>(T).fill(0);
   const towers: Outcome[] = [];
-  for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    if (a[i] > b[i]) {
-      a2 += 2 * v;
+  let castleA = 0;
+  let castleB = 0;
+  for (let i = 0; i < T; i++) {
+    if (effA[i] > effB[i]) {
+      castleA += values[i];
       towers.push('A');
-    } else if (a[i] < b[i]) {
-      b2 += 2 * v;
+      if (rule === 'snowball' && i + 1 < T) {
+        const c = Math.floor(effA[i] / 2);
+        effA[i + 1] += c;
+        carryA[i + 1] = c;
+      }
+    } else if (effA[i] < effB[i]) {
+      castleB += values[i];
       towers.push('B');
+      if (rule === 'snowball' && i + 1 < T) {
+        const c = Math.floor(effB[i] / 2);
+        effB[i + 1] += c;
+        carryB[i + 1] = c;
+      }
     } else {
-      a2 += v;
-      b2 += v;
       towers.push('D');
     }
   }
-  return { a2, b2, result: a2 > b2 ? 'A' : a2 < b2 ? 'B' : 'D', towers };
+  const extrasA: Extra[] = [];
+  const extrasB: Extra[] = [];
+  if (rule === 'deadly') {
+    let pa = 0;
+    let pb = 0;
+    for (let i = 0; i + 1 < T; i++) {
+      if (towers[i] === 'B' && towers[i + 1] === 'B') pa++;
+      if (towers[i] === 'A' && towers[i + 1] === 'A') pb++;
+    }
+    if (pa) extrasA.push({ label: `${pa} back-to-back loss${pa === 1 ? '' : 'es'}`, points: -DEADLY_PENALTY * pa });
+    if (pb) extrasB.push({ label: `${pb} back-to-back loss${pb === 1 ? '' : 'es'}`, points: -DEADLY_PENALTY * pb });
+  }
+  if (rule === 'bundles') {
+    for (const bundle of BUNDLES) {
+      if (bundle.towers.some((t) => t > T)) continue;
+      if (bundle.towers.every((t) => towers[t - 1] === 'A')) extrasA.push({ label: bundle.name, points: bundle.bonus });
+      if (bundle.towers.every((t) => towers[t - 1] === 'B')) extrasB.push({ label: bundle.name, points: bundle.bonus });
+    }
+  }
+  const sa = castleA + extrasA.reduce((s, e) => s + e.points, 0);
+  const sb = castleB + extrasB.reduce((s, e) => s + e.points, 0);
+  return { a2: 2 * sa, b2: 2 * sb, result: sa > sb ? 'A' : sa < sb ? 'B' : 'D', towers, effA, effB, carryA, carryB, castleA, castleB, extrasA, extrasB };
 }
 
 /** +1 if a beats b, 0 for a draw, -1 for a loss. */
-export function outcomeSign(a: number[], b: number[], values: number[]): number {
-  let diff = 0;
-  for (let i = 0; i < values.length; i++) {
-    if (a[i] > b[i]) diff += values[i];
-    else if (a[i] < b[i]) diff -= values[i];
+export function outcomeSign(a: number[], b: number[], values: number[], rule: Rule = 'standard'): number {
+  if (rule === 'standard') {
+    let diff = 0;
+    for (let i = 0; i < values.length; i++) {
+      if (a[i] > b[i]) diff += values[i];
+      else if (a[i] < b[i]) diff -= values[i];
+    }
+    return diff > 0 ? 1 : diff < 0 ? -1 : 0;
   }
-  return diff > 0 ? 1 : diff < 0 ? -1 : 0;
+  const m = playMatch(a, b, values, rule);
+  return m.a2 > m.b2 ? 1 : m.a2 < m.b2 ? -1 : 0;
 }
 
 export const POINTS = { win: 3, draw: 1, loss: 0 } as const;
@@ -69,12 +127,14 @@ export interface ScoreEntry {
 
 /**
  * Full round-robin, mirroring private.resolve_round() in the database.
+ * A tower "won" in the results is one the player actually held in that battle.
  * Players without an allocation get a result row with zero points.
  */
 export function scoreRound(
   roundId: string,
   entries: ScoreEntry[],
   values: number[],
+  rule: Rule = 'standard',
 ): { results: RoundResult[]; matchups: Matchup[] } {
   const T = values.length;
   const parts = entries.filter((e): e is { playerId: string; allocation: number[] } => !!e.allocation);
@@ -100,7 +160,7 @@ export function scoreRound(
       let p = parts[i];
       let q = parts[j];
       if (q.playerId < p.playerId) [p, q] = [q, p]; // same ordering rule as the database
-      const m = playMatch(p.allocation, q.allocation, values);
+      const m = playMatch(p.allocation, q.allocation, values, rule);
       matchups.push({ roundId, playerA: p.playerId, playerB: q.playerId, scoreA2: m.a2, scoreB2: m.b2, result: m.result });
       const sp = stats.get(p.playerId)!;
       const sq = stats.get(q.playerId)!;

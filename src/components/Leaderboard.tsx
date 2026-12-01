@@ -4,7 +4,7 @@ import type { Standing } from '../game/derived';
 
 function CountUp({ value }: { value: number }) {
   const mv = useMotionValue(value);
-  const text = useTransform(mv, (v) => Math.round(v).toString());
+  const text = useTransform(mv, (v) => v.toFixed(2));
   useEffect(() => {
     const c = animate(mv, value, { duration: 1.1, ease: 'easeOut' });
     return () => c.stop();
@@ -75,10 +75,10 @@ export function Leaderboard({
               </motion.span>
             )}
             <span className={`hidden text-xs text-stone-400 tabular-nums @md:inline`}>
-              {s.wins}W {s.draws}D {s.losses}L
+              {s.battles} battles
             </span>
-            <span className={`w-14 text-right font-display font-black tabular-nums text-gold-300 ${big ? 'text-2xl' : 'text-lg'}`}>
-              <CountUp value={s.points} />
+            <span className={`w-16 text-right font-display font-black tabular-nums text-gold-300 ${big ? 'text-2xl' : 'text-lg'}`} title="Average tower points per battle">
+              <CountUp value={s.avg} />
             </span>
           </motion.li>
         );

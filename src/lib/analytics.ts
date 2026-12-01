@@ -1,5 +1,6 @@
 import { equalAllocation, proportionalAllocation } from './strategies';
-import { outcomeSign } from './scoring';
+import type { Rule } from './rules';
+import { outcomeSign, playMatch } from './scoring';
 import type { RoundResult } from './types';
 
 export type Archetype = 'Balanced' | 'Proportional' | 'Top-heavy' | 'Underdog' | 'Sniper' | 'All-in' | 'Mixed';
@@ -89,8 +90,10 @@ export function towerStats(results: RoundResult[], towers: number) {
 export function decisiveTowerRates(
   matchups: { playerA: string; playerB: string; result: 'A' | 'B' | 'D' }[],
   allocOf: Map<string, number[]>,
-  towers: number,
+  values: number[],
+  rule: Rule = 'standard',
 ) {
+  const towers = values.length;
   const won = new Array(towers).fill(0);
   const lost = new Array(towers).fill(0);
   let n = 0;
@@ -100,9 +103,10 @@ export function decisiveTowerRates(
     const l = allocOf.get(m.result === 'A' ? m.playerB : m.playerA);
     if (!w || !l) continue;
     n++;
+    const t = playMatch(w, l, values, rule).towers; // who actually held each tower
     for (let i = 0; i < towers; i++) {
-      if (w[i] > l[i]) won[i]++;
-      else if (w[i] < l[i]) lost[i]++;
+      if (t[i] === 'A') won[i]++;
+      else if (t[i] === 'B') lost[i]++;
     }
   }
   return Array.from({ length: towers }, (_, i) => ({ tower: i, winner: n ? won[i] / n : 0, loser: n ? lost[i] / n : 0, battles: n }));
@@ -138,10 +142,10 @@ export function archetypeStats(
  * Looks for a rock–paper–scissors cycle: A beats B, B beats C, C beats A.
  * Returns the first one found (prefers cycles among strong players).
  */
-export function findCycle<T extends { allocation: number[] }>(items: T[], values: number[]): [T, T, T] | null {
+export function findCycle<T extends { allocation: number[] }>(items: T[], values: number[], rule: Rule = 'standard'): [T, T, T] | null {
   const n = items.length;
   if (n < 3) return null;
-  const beats: boolean[][] = items.map((a) => items.map((b) => outcomeSign(a.allocation, b.allocation, values) > 0));
+  const beats: boolean[][] = items.map((a) => items.map((b) => outcomeSign(a.allocation, b.allocation, values, rule) > 0));
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
       if (!beats[i][j]) continue;

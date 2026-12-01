@@ -28,7 +28,7 @@ export function StrategyHeatmap({ data, highlightId }: { data: RoundData; highli
                   <div className="text-[10px] text-stone-400">{v} pt</div>
                 </th>
               ))}
-              <th className="text-right text-xs text-stone-400">Pts</th>
+              <th className="text-right text-xs text-stone-400">Avg</th>
             </tr>
           </thead>
           <tbody>
@@ -41,7 +41,7 @@ export function StrategyHeatmap({ data, highlightId }: { data: RoundData; highli
                     {v}
                   </td>
                 ))}
-                <td className="text-right font-display font-bold text-gold-300 tabular-nums">{e.result.points}</td>
+                <td className="text-right font-display font-bold text-gold-300 tabular-nums">{e.result.matches ? (e.result.towerPoints2 / 2 / e.result.matches).toFixed(2) : '—'}</td>
               </tr>
             ))}
             <tr>

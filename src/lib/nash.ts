@@ -1,3 +1,4 @@
+import type { Rule } from './rules';
 import { outcomeSign } from './scoring';
 import { bestResponse } from './counter';
 import { randomAllocation, seededRng, weightedRandomAllocation } from './strategies';
@@ -7,12 +8,12 @@ import { randomAllocation, seededRng, weightedRandomAllocation } from './strateg
  * 0 for a draw, -1 for a loss. The game is symmetric and zero-sum
  * (A is antisymmetric), so its value is 0.
  */
-export function payoffMatrix(strats: number[][], values: number[]): Float64Array {
+export function payoffMatrix(strats: number[][], values: number[], rule: Rule = 'standard'): Float64Array {
   const n = strats.length;
   const A = new Float64Array(n * n);
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) {
-      const s = outcomeSign(strats[i], strats[j], values);
+      const s = outcomeSign(strats[i], strats[j], values, rule);
       A[i * n + j] = s;
       A[j * n + i] = -s;
     }
@@ -83,11 +84,11 @@ export function approximateEquilibrium(A: Float64Array, n: number, iterations = 
  * Tests the restricted equilibrium against armies OUTSIDE the set. If any
  * scores above 0 against the mix, the mix is not an equilibrium of the full game.
  */
-export function outsideCheck(strats: number[][], weights: number[], values: number[], soldiers: number, samples = 4000, seed = 7) {
+export function outsideCheck(strats: number[][], weights: number[], values: number[], soldiers: number, samples = 4000, seed = 7, rule: Rule = 'standard') {
   const rng = seededRng(seed);
   const T = values.length;
   const support = strats.map((s, i) => ({ s, w: weights[i] })).filter((e) => e.w > 1e-4);
-  const score = (cand: number[]) => support.reduce((acc, e) => acc + e.w * outcomeSign(cand, e.s, values), 0);
+  const score = (cand: number[]) => support.reduce((acc, e) => acc + e.w * outcomeSign(cand, e.s, values, rule), 0);
   let best = { allocation: strats[0], payoff: -Infinity };
   const consider = (cand: number[]) => {
     const p = score(cand);
@@ -96,6 +97,6 @@ export function outsideCheck(strats: number[][], weights: number[], values: numb
   for (let k = 0; k < samples; k++) {
     consider(k % 2 ? randomAllocation(soldiers, T, rng) : weightedRandomAllocation(soldiers, values, rng, 1.2));
   }
-  for (const e of support) consider(bestResponse(e.s, values, soldiers).allocation);
+  for (const e of support.slice(0, 12)) consider(bestResponse(e.s, values, soldiers, rule).allocation);
   return best;
 }

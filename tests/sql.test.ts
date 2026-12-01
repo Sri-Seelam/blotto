@@ -9,6 +9,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { scoreRound } from '../src/lib/scoring';
 import { botAllocation, BOT_STYLES, randomAllocation, seededRng } from '../src/lib/strategies';
+import { playMatch } from '../src/lib/scoring';
 
 let db: PGlite;
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -56,9 +57,13 @@ beforeAll(async () => {
     create publication supabase_realtime;
   `);
   await db.exec(readFileSync('supabase/migrations/20261125000000_blotto_arena.sql', 'utf8'));
+  const upgrade = readFileSync('supabase/migrations/20261201000000_round_rules.sql', 'utf8');
+  await db.exec(upgrade);
+  await db.exec(upgrade); // the upgrade must be safe to run twice
 }, 60_000);
 
 async function compareWithEngine(roundId: string, values: number[]) {
+  const [{ rule }] = await su<any>(`select rule from rounds where id = $1`, [roundId]);
   const results = await su<any>(`select * from round_results where round_id = $1`, [roundId]);
   const subs = await su<any>(`select player_id, allocation from submissions s join players p on p.id = s.player_id where round_id = $1 and not p.kicked`, [roundId]);
   const matchups = await su<any>(`select * from matchups where round_id = $1`, [roundId]);
@@ -66,7 +71,7 @@ async function compareWithEngine(roundId: string, values: number[]) {
     playerId: r.player_id,
     allocation: subs.find((s: any) => s.player_id === r.player_id)?.allocation ?? null,
   }));
-  const engine = scoreRound(roundId, entries, values);
+  const engine = scoreRound(roundId, entries, values, rule);
   expect(matchups.length).toBe(engine.matchups.length);
   for (const m of engine.matchups) {
     const db_m = matchups.find((x: any) => x.player_a === m.playerA && x.player_b === m.playerB);
@@ -238,6 +243,43 @@ describe('Supabase migration', () => {
     expect(results.some((r: any) => r.draws > 0)).toBe(true);
   });
 
+  it('scores every round rule exactly like the TypeScript engine (10 towers)', async () => {
+    const V10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    await rpc(HOST, 'reveal_round', [roomId]);
+    await fails(rpc(HOST, 'start_round', [roomId, 100, arr(V10), 60, 'chaos']), /invalid_rule/);
+    const rng = seededRng(2026);
+    let n = 3;
+    for (const rule of ['standard', 'snowball', 'deadly', 'bundles']) {
+      await rpc(HOST, 'reveal_round', [roomId]).catch(() => {});
+      await rpc(HOST, 'start_round', [roomId, 100, arr(V10), 60, rule]);
+      n++;
+      const [round] = await su<any>(`select * from rounds where room_id = $1 and number = $2`, [roomId, n]);
+      expect(round.rule).toBe(rule);
+      await su(`update players set last_seen = now()`);
+      for (let i = 0; i < 10; i++) {
+        // mix of random armies and a few identical ones to force ties
+        const a = i < 2 ? [10, 10, 10, 10, 10, 10, 10, 10, 10, 10] : randomAllocation(100, 10, rng);
+        await rpc(P[i], 'submit_strategy', [round.id, arr(a)]);
+      }
+      await rpc(HOST, 'end_round', [roomId]);
+      await compareWithEngine(round.id, V10);
+      // per-tower outcome strings match too
+      const ms = await su<any>(`select m.towers, sa.allocation a, sb.allocation b from matchups m
+        join submissions sa on sa.round_id = m.round_id and sa.player_id = m.player_a
+        join submissions sb on sb.round_id = m.round_id and sb.player_id = m.player_b where m.round_id = $1`, [round.id]);
+      for (const m of ms) expect(m.towers).toBe(playMatch(m.a, m.b, V10, rule as any).towers.join(''));
+      // identical armies tie on every tower: 0 points each
+      const [same] = await su<any>(`select score_a2, score_b2 from matchups m
+        join submissions sa on sa.round_id = m.round_id and sa.player_id = m.player_a
+        join submissions sb on sb.round_id = m.round_id and sb.player_id = m.player_b
+        where m.round_id = $1 and sa.allocation = sb.allocation`, [round.id]);
+      expect([same.score_a2, same.score_b2]).toEqual([0, 0]);
+    }
+    // the Deadly Defeats example from the rules: lose towers 2, 3, 4, 7, 8 → −15
+    const [ex] = await su<any>(`select * from private.battle('{10,0,0,0,10,10,0,0,10,10}', '{0,5,5,5,0,0,5,5,0,0}', '{1,2,3,4,5,6,7,8,9,10}', 'deadly')`);
+    expect([ex.sa, ex.sb, ex.towers]).toEqual([31 - 15, 24 - 10, 'ABBBAABBAA']);
+  });
+
   it('PIN rejoin moves a player (and their score) to a new device; brute force is locked out', async () => {
     const NEW1 = uuid(900);
     for (let k = 0; k < 5; k++) {
@@ -261,7 +303,7 @@ describe('Supabase migration', () => {
     const [room] = await su<any>(`select status from rooms where id = $1`, [roomId]);
     expect(room.status).toBe('closed');
     const rounds = await su<any>(`select status from rounds where room_id = $1 order by number`, [roomId]);
-    expect(rounds.map((r: any) => r.status)).toEqual(['revealed', 'revealed', 'revealed']);
+    expect(rounds.every((r: any) => r.status === 'revealed')).toBe(true);
     await fails(rpc(OUTSIDER, 'join_room', [code, 'Late']), /room_not_found/);
   });
 });

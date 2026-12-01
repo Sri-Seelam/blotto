@@ -6,6 +6,7 @@
  * scoring engine. Nothing here is shared between devices.
  */
 import { scoreRound, validateAllocation } from '../lib/scoring';
+import { isRule } from '../lib/rules';
 import { botAllocation, BOT_STYLES, seededRng, type BotStyle, type Rng } from '../lib/strategies';
 import type { GameSettings, Player, Room, Round, RoundReveal, Submission } from '../lib/types';
 import { Observable, type GameStore, type HostActions, type PlayerActions, type RoomSnapshot } from './store';
@@ -59,7 +60,7 @@ export class DemoEngine {
       hostId: 'demo-host',
       status: 'lobby',
       currentRound: 0,
-      settings: { soldiers: 100, towerValues: [1, 2, 3, 4, 5], durationSec: 60 },
+      settings: { soldiers: 100, towerValues: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], durationSec: 60, rule: 'standard' },
       maxPlayers: 60,
       createdAt: iso(now),
       closedAt: null,
@@ -181,6 +182,7 @@ export class DemoEngine {
     if (!Number.isInteger(s.durationSec) || s.durationSec < 15 || s.durationSec > 900) return 'invalid_duration';
     if (s.towerValues.length < 2 || s.towerValues.length > 10) return 'invalid_tower_count';
     if (s.towerValues.some((v) => !Number.isInteger(v) || v < 1 || v > 100)) return 'invalid_tower_value';
+    if (!isRule(s.rule)) return 'invalid_rule';
     return null;
   }
 
@@ -205,6 +207,7 @@ export class DemoEngine {
       soldiers: s.soldiers,
       towerValues: [...s.towerValues],
       durationSec: s.durationSec,
+      rule: s.rule,
       startedAt: iso(now),
       endsAt: iso(now + s.durationSec * 1000),
       resolvedAt: null,
@@ -265,7 +268,7 @@ export class DemoEngine {
     const map = this.subs.get(round.id)!;
     const live = this.players.filter((p) => !p.kicked);
     const entries = live.map((p) => ({ playerId: p.id, allocation: map.get(p.id)?.allocation ?? null }));
-    const { results, matchups } = scoreRound(round.id, entries, round.towerValues);
+    const { results, matchups } = scoreRound(round.id, entries, round.towerValues, round.rule);
     this.reveals.set(round.id, {
       roundId: round.id,
       submissions: [...map.values()].filter((s) => live.some((p) => p.id === s.playerId)),

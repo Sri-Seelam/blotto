@@ -1,3 +1,4 @@
+import type { Rule } from './rules';
 import { outcomeSign } from './scoring';
 import { randomAllocation, seededRng, weightedRandomAllocation } from './strategies';
 
@@ -14,12 +15,12 @@ export interface SimStrategy extends Record3 {
   pointsPerMatch: number;
 }
 
-export function recordAgainst(candidate: number[], opponents: number[][], values: number[]): Record3 {
+export function recordAgainst(candidate: number[], opponents: number[][], values: number[], rule: Rule = 'standard'): Record3 {
   let wins = 0;
   let draws = 0;
   let losses = 0;
   for (const o of opponents) {
-    const s = outcomeSign(candidate, o, values);
+    const s = outcomeSign(candidate, o, values, rule);
     if (s > 0) wins++;
     else if (s < 0) losses++;
     else draws++;
@@ -36,6 +37,7 @@ export interface SimulationInput {
   count: number;
   mode: SimMode;
   seed?: number;
+  rule?: Rule;
 }
 
 export interface SimulationOutput {
@@ -49,7 +51,7 @@ export interface SimulationOutput {
  * army. Uniform mode draws every possible army with equal probability;
  * weighted mode leans toward valuable towers.
  */
-export function runSimulation({ opponents, soldiers, values, count, mode, seed = 1 }: SimulationInput): SimulationOutput {
+export function runSimulation({ opponents, soldiers, values, count, mode, seed = 1, rule = 'standard' }: SimulationInput): SimulationOutput {
   const rng = seededRng(seed);
   const T = values.length;
   const samples: SimStrategy[] = [];
@@ -57,7 +59,7 @@ export function runSimulation({ opponents, soldiers, values, count, mode, seed =
   for (let k = 0; k < count; k++) {
     const allocation =
       mode === 'uniform' ? randomAllocation(soldiers, T, rng) : weightedRandomAllocation(soldiers, values, rng, 1.2);
-    const r = recordAgainst(allocation, opponents, values);
+    const r = recordAgainst(allocation, opponents, values, rule);
     samples.push({
       allocation,
       ...r,

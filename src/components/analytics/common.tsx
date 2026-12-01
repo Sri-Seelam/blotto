@@ -1,5 +1,6 @@
 import { CartesianGrid } from 'recharts';
 import { roundStandings } from '../../game/derived';
+import type { Rule } from '../../lib/rules';
 import type { Matchup, Player, Round, RoundResult, RoundReveal } from '../../lib/types';
 
 export const AXIS = { stroke: '#3D4B6C', tick: { fill: '#8E97AA', fontSize: 12 } } as const;
@@ -24,6 +25,7 @@ export interface RoundData {
   round: Round;
   values: number[];
   soldiers: number;
+  rule: Rule;
   entries: RoundEntry[]; // submitters, best first
   results: RoundResult[];
   matchups: Matchup[];
@@ -38,6 +40,7 @@ export function buildRoundData(round: Round, reveal: RoundReveal, players: Playe
     round,
     values: round.towerValues,
     soldiers: round.soldiers,
+    rule: round.rule,
     entries,
     results: reveal.results,
     matchups: reveal.matchups,

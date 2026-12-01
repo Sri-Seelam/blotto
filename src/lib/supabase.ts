@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { isRule } from './rules';
 import type { Matchup, Player, Room, Round, RoundResult, Submission } from './types';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -43,7 +44,7 @@ export const mapRoom = (r: any): Room => ({
   hostId: r.host_id,
   status: r.status,
   currentRound: r.current_round,
-  settings: { soldiers: r.soldiers, towerValues: r.tower_values, durationSec: r.round_duration },
+  settings: { soldiers: r.soldiers, towerValues: r.tower_values, durationSec: r.round_duration, rule: isRule(r.rule) ? r.rule : 'standard' },
   maxPlayers: r.max_players,
   createdAt: r.created_at,
   closedAt: r.closed_at,
@@ -71,6 +72,7 @@ export const mapRound = (r: any): Round => ({
   soldiers: r.soldiers,
   towerValues: r.tower_values,
   durationSec: r.duration_seconds,
+  rule: isRule(r.rule) ? r.rule : 'standard',
   startedAt: r.started_at,
   endsAt: r.ends_at,
   resolvedAt: r.resolved_at,

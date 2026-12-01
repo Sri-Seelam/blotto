@@ -5,6 +5,7 @@ import type { Round } from '../lib/types';
 import { Countdown } from './Countdown';
 import { ArmyBars, Garrison, TowerArt } from './Tower';
 import { Button, Modal } from './ui';
+import { RuleCard } from './RuleCard';
 
 function useHoldRepeat(fn: () => void) {
   const fnRef = useRef(fn);
@@ -235,7 +236,9 @@ export function Battlefield({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-stretch">
+      <RuleCard rule={round.rule} roundNo={round.number} />
+
+      <div className="flex flex-col gap-3 @3xl:grid" style={{ gridTemplateColumns: `repeat(${Math.min(T, 5)}, minmax(0, 1fr))` }}>
         {round.towerValues.map((v, i) => (
           <TowerCard
             key={i}

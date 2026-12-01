@@ -53,7 +53,7 @@ export function GameTheoryTab({ data, sim }: { data: RoundData; sim: SimulationO
         const rng = seededRng(99);
         const opp = data.entries.map((e) => e.allocation);
         top = Array.from({ length: 400 }, () => weightedRandomAllocation(soldiers, values, rng, 1.2))
-          .map((a) => ({ a, r: recordAgainst(a, opp, values) }))
+          .map((a) => ({ a, r: recordAgainst(a, opp, values, data.rule) }))
           .sort((x, y) => 3 * y.r.wins + y.r.draws - (3 * x.r.wins + x.r.draws))
           .slice(0, 20)
           .map((x) => x.a);
@@ -62,15 +62,15 @@ export function GameTheoryTab({ data, sim }: { data: RoundData; sim: SimulationO
     }
     const seen = new Set<string>();
     return items.filter((it) => (seen.has(it.allocation.join(',')) ? false : (seen.add(it.allocation.join(',')), true))).slice(0, MAX_POOL);
-  }, [useClass, useClassic, useSim, data.entries, sim, soldiers, values]);
+  }, [useClass, useClassic, useSim, data.entries, sim, soldiers, values, data.rule]);
 
   const run = () => {
     setBusy(true);
     setTimeout(() => {
       const strats = pool.map((p) => p.allocation);
-      const A = payoffMatrix(strats, values);
+      const A = payoffMatrix(strats, values, data.rule);
       const eq = approximateEquilibrium(A, strats.length, iterations);
-      const outside = outsideCheck(strats, eq.weights, values, soldiers, 4000);
+      const outside = outsideCheck(strats, eq.weights, values, soldiers, data.rule === 'standard' ? 4000 : 1500, 7, data.rule);
       setRes({ pool, eq, A, outside });
       setBusy(false);
     }, 30);
@@ -198,7 +198,7 @@ export function GameTheoryTab({ data, sim }: { data: RoundData; sim: SimulationO
         <p className="text-xs text-stone-400">
           Check: the top two armies in the mix fight each other to a{' '}
           {(() => {
-            const s = outcomeSign(support[0].allocation, support[1].allocation, values);
+            const s = outcomeSign(support[0].allocation, support[1].allocation, values, data.rule);
             return s > 0 ? 'win for the first' : s < 0 ? 'win for the second' : 'draw';
           })()}
           . An equilibrium mixes armies that cover one another’s weaknesses.

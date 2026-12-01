@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useState } from 'react';
 import { playMatch } from '../lib/scoring';
-import { half } from '../lib/format';
+import type { Rule } from '../lib/rules';
 import { TowerArt, type Owner } from './Tower';
 import { Button } from './ui';
 
@@ -13,18 +13,18 @@ export interface ArmySide {
 const RED = '#E0524F';
 const BLUE = '#4C8DF6';
 
-function Squad({ count, unit, color, from, delay }: { count: number; unit: number; color: string; from: number; delay: number }) {
+function Squad({ count, unit, color, from, delay, thin }: { count: number; unit: number; color: string; from: number; delay: number; thin: boolean }) {
   const icons = Math.min(20, Math.ceil(count / unit));
   return (
     <motion.div
-      className="flex w-[16px] flex-col-reverse items-center gap-[1.6px]"
+      className={`flex ${thin ? 'w-[8px]' : 'w-[16px]'} flex-col-reverse items-center gap-[1.6px]`}
       style={{ height: 96 }}
       initial={{ x: from, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ delay, type: 'spring', stiffness: 70, damping: 14 }}
     >
       {Array.from({ length: icons }, (_, i) => (
-        <span key={i} className="block h-[3px] w-[14px] rounded-sm" style={{ background: color, boxShadow: `0 0 4px ${color}66` }} />
+        <span key={i} className={`block h-[3px] ${thin ? 'w-[7px]' : 'w-[14px]'} rounded-sm`} style={{ background: color, boxShadow: `0 0 4px ${color}66` }} />
       ))}
     </motion.div>
   );
@@ -41,6 +41,7 @@ export function BattleAnimation({
   soldiers,
   title,
   compact = false,
+  rule = 'standard',
 }: {
   red: ArmySide;
   blue: ArmySide;
@@ -48,9 +49,11 @@ export function BattleAnimation({
   soldiers: number;
   title?: string;
   compact?: boolean;
+  rule?: Rule;
 }) {
   const T = values.length;
-  const match = useMemo(() => playMatch(red.allocation, blue.allocation, values), [red.allocation, blue.allocation, values]);
+  const thin = T > 6;
+  const match = useMemo(() => playMatch(red.allocation, blue.allocation, values, rule), [red.allocation, blue.allocation, values, rule]);
   const [phase, setPhase] = useState(0); // 0 march, 1..T towers decided, T+1 verdict
   const [run, setRun] = useState(0);
   useEffect(() => {
@@ -59,19 +62,20 @@ export function BattleAnimation({
     const start = 1100;
     for (let k = 1; k <= T + 1; k++) timers.push(setTimeout(() => setPhase(k), start + (k - 1) * (compact ? 450 : 650)));
     return () => timers.forEach(clearTimeout);
-  }, [run, T, compact, red.allocation, blue.allocation]);
+  }, [run, T, compact, red.allocation, blue.allocation, rule]);
 
-  let r2 = 0;
-  let b2 = 0;
+  // castle points as towers fall; bonuses and penalties at the verdict
+  let rs = 0;
+  let bs = 0;
   match.towers.forEach((t, i) => {
     if (i >= phase) return;
-    if (t === 'A') r2 += 2 * values[i];
-    else if (t === 'B') b2 += 2 * values[i];
-    else {
-      r2 += values[i];
-      b2 += values[i];
-    }
+    if (t === 'A') rs += values[i];
+    else if (t === 'B') bs += values[i];
   });
+  if (phase > T) {
+    rs = match.a2 / 2;
+    bs = match.b2 / 2;
+  }
   const unit = Math.max(1, soldiers / 20);
   const minV = Math.min(...values);
   const maxV = Math.max(...values);
@@ -92,9 +96,9 @@ export function BattleAnimation({
           <div className="truncate font-display text-base font-bold text-redarmy-400 @2xl:text-xl">{red.name}</div>
         </div>
         <div className="flex items-center gap-2 rounded-xl bg-black/40 px-3 py-1 font-display text-2xl font-black tabular-nums @2xl:text-4xl">
-          <span className="text-redarmy-400">{half(r2)}</span>
+          <span className="text-redarmy-400">{rs}</span>
           <span className="text-stone-500">–</span>
-          <span className="text-bluearmy-400">{half(b2)}</span>
+          <span className="text-bluearmy-400">{bs}</span>
         </div>
         <div className="min-w-0 truncate">
           <div className="truncate font-display text-base font-bold text-bluearmy-400 @2xl:text-xl">{blue.name}</div>
@@ -109,8 +113,8 @@ export function BattleAnimation({
           return (
             <div key={i} className="flex min-w-0 flex-1 flex-col items-center" style={{ maxWidth: compact ? 110 : 150 }}>
               <div className="flex items-end gap-1">
-                <Squad count={red.allocation[i]} unit={unit} color={RED} from={-160} delay={0.1 + i * 0.08} />
-                <Squad count={blue.allocation[i]} unit={unit} color={BLUE} from={160} delay={0.15 + i * 0.08} />
+                <Squad count={red.allocation[i]} unit={unit} color={RED} from={-160} delay={0.1 + i * 0.08} thin={thin} />
+                <Squad count={blue.allocation[i]} unit={unit} color={BLUE} from={160} delay={0.15 + i * 0.08} thin={thin} />
               </div>
               <div className="relative w-full">
                 <AnimatePresence>
@@ -127,19 +131,46 @@ export function BattleAnimation({
                 </AnimatePresence>
                 <TowerArt value={v} scale={scale} owner={owner} fill={0} className="relative w-full" />
               </div>
-              <div className="mt-1 flex w-full items-center justify-center gap-1 text-xs font-bold tabular-nums @2xl:text-sm">
-                <span className={`rounded px-1 ${decided && owner === 'red' ? 'bg-redarmy-500 text-white' : 'text-redarmy-400'}`}>{red.allocation[i]}</span>
-                <span className="text-stone-500">v</span>
-                <span className={`rounded px-1 ${decided && owner === 'blue' ? 'bg-bluearmy-500 text-white' : 'text-bluearmy-400'}`}>{blue.allocation[i]}</span>
+              <div
+                className={`mt-1 flex w-full items-center justify-center gap-x-1 font-bold tabular-nums ${
+                  thin ? 'flex-col gap-y-0.5 text-[10px] @2xl:flex-row @2xl:text-xs' : 'text-xs @2xl:text-sm'
+                }`}
+              >
+                <span className={`rounded px-1 ${decided && owner === 'red' ? 'bg-redarmy-500 text-white' : 'text-redarmy-400'}`}>
+                  {decided ? match.effA[i] : red.allocation[i]}
+                </span>
+                <span className={`text-stone-500 ${thin ? 'hidden @2xl:inline' : ''}`}>v</span>
+                <span className={`rounded px-1 ${decided && owner === 'blue' ? 'bg-bluearmy-500 text-white' : 'text-bluearmy-400'}`}>
+                  {decided ? match.effB[i] : blue.allocation[i]}
+                </span>
               </div>
-              <div className="h-4 text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {decided ? (owner === 'tie' ? `split ${v / 2}–${v / 2}` : `+${v}`) : ''}
+              <div className="h-4 text-center text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                {decided ? (owner === 'tie' ? (thin ? 'tie' : 'tie · 0') : `+${v}`) : ''}
               </div>
+              {rule === 'snowball' && (
+                <div className="h-4 text-center text-[10px] font-semibold text-gold-300">
+                  {decided && i + 1 < T && (match.carryA[i + 1] || match.carryB[i + 1]) ? `→${match.carryA[i + 1] || match.carryB[i + 1]}` : ''}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
+      {verdict && (match.extrasA.length > 0 || match.extrasB.length > 0) && (
+        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="relative mt-2 flex flex-wrap justify-center gap-2 text-xs font-semibold">
+          {match.extrasA.map((e) => (
+            <span key={`a${e.label}`} className="rounded-full border border-redarmy-500/40 bg-redarmy-500/15 px-2.5 py-1 text-redarmy-300">
+              {red.name}: {e.label} {e.points > 0 ? `+${e.points}` : e.points}
+            </span>
+          ))}
+          {match.extrasB.map((e) => (
+            <span key={`b${e.label}`} className="rounded-full border border-bluearmy-500/40 bg-bluearmy-500/15 px-2.5 py-1 text-bluearmy-300">
+              {blue.name}: {e.label} {e.points > 0 ? `+${e.points}` : e.points}
+            </span>
+          ))}
+        </motion.div>
+      )}
       <div className="relative mt-3 flex min-h-[44px] items-center justify-center gap-3">
         <AnimatePresence>
           {verdict && (
@@ -150,7 +181,7 @@ export function BattleAnimation({
                 match.result === 'A' ? 'bg-redarmy-500 text-white' : match.result === 'B' ? 'bg-bluearmy-500 text-white' : 'bg-stone-300 text-ink-900'
               }`}
             >
-              {match.result === 'A' ? `${red.name} wins` : match.result === 'B' ? `${blue.name} wins` : 'Draw'}
+              {match.result === 'A' ? `${red.name} ${red.name === 'You' ? 'win' : 'wins'}` : match.result === 'B' ? `${blue.name} ${blue.name === 'You' ? 'win' : 'wins'}` : 'Draw'}
             </motion.div>
           )}
         </AnimatePresence>

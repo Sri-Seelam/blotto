@@ -25,7 +25,7 @@ export function Landing() {
           <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="font-display text-4xl leading-tight font-black sm:text-6xl">
             <span className="gold-text">100 soldiers.</span>
             <br />
-            <span className="text-stone-100">5 towers.</span>
+            <span className="text-stone-100">10 towers.</span>
             <br />
             <span className="text-stone-300">Outthink your class.</span>
           </motion.h1>
@@ -93,7 +93,7 @@ export function Landing() {
         {[
           ['Deploy', 'Split all your soldiers among the towers. Bigger towers are worth more points.'],
           ['Battle everyone', 'Your army fights every classmate’s. More soldiers takes a tower; a tie splits its points.'],
-          ['Climb the board', 'Win a battle for 3 points, draw for 1. Then the analytics show the mathematics.'],
+          ['Climb the board', 'Your score is your average tower points per battle. Then the analytics show the mathematics.'],
         ].map(([t, d], i) => (
           <div key={t} className="panel p-4">
             <div className="font-display text-sm font-bold tracking-[0.2em] text-gold-400 uppercase">

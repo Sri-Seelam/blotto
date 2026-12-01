@@ -16,7 +16,7 @@ export function SimulationTab({ data, onResult }: { data: RoundData; onResult?: 
   const run = () => {
     setBusy(true);
     setTimeout(() => {
-      const res = runSimulation({ opponents, soldiers: data.soldiers, values: data.values, count, mode, seed: Date.now() % 1e6 });
+      const res = runSimulation({ opponents, soldiers: data.soldiers, values: data.values, count, mode, seed: Date.now() % 1e6, rule: data.rule });
       setOut(res);
       onResult?.(res);
       setBusy(false);

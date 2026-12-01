@@ -8,11 +8,12 @@ import { BattleAnimation } from '../BattleAnimation';
 import { ArmyBars } from '../Tower';
 import { Panel } from '../ui';
 import { Insight, type RoundData } from './common';
+import { RULE_INFO } from '../../lib/rules';
 
-const isClassic = (s: number, v: number[]) => s === 100 && v.length === 5 && v.every((x, i) => x === i + 1);
+const isClassic = (s: number, v: number[], rule: string) => rule === 'standard' && s === 100 && v.length === 5 && v.every((x, i) => x === i + 1);
 
 export function WhyTab({ data }: { data: RoundData }) {
-  const { soldiers, values, entries } = data;
+  const { soldiers, values, entries, rule } = data;
   const T = values.length;
   const V = values.reduce((s, v) => s + v, 0);
   const sources = useMemo(
@@ -31,26 +32,26 @@ export function WhyTab({ data }: { data: RoundData }) {
     const out: { allocation: number[]; vsPrev?: ReturnType<typeof playMatch>; beats?: boolean }[] = [{ allocation: start }];
     for (let k = 0; k < 4; k++) {
       const prev = out[out.length - 1].allocation;
-      const br = bestResponse(prev, values, soldiers);
-      out.push({ allocation: br.allocation, vsPrev: playMatch(br.allocation, prev, values), beats: br.beats });
+      const br = bestResponse(prev, values, soldiers, rule);
+      out.push({ allocation: br.allocation, vsPrev: playMatch(br.allocation, prev, values, rule), beats: br.beats });
       if (!br.beats) break;
     }
     return out;
-  }, [start, values, soldiers]);
+  }, [start, values, soldiers, rule]);
 
-  const cycle = useMemo(() => findCycle(entries.map((e) => ({ ...e })), values), [entries, values]);
+  const cycle = useMemo(() => findCycle(entries.map((e) => ({ ...e })), values, rule), [entries, values, rule]);
   const paradox = useMemo(() => {
     // X beats Y head-to-head, but Y finished well above X
     let best: { x: (typeof entries)[number]; y: (typeof entries)[number]; gap: number } | null = null;
     for (const x of entries)
       for (const y of entries) {
         if (x === y || y.rank >= x.rank) continue;
-        if (playMatch(x.allocation, y.allocation, values).result !== 'A') continue;
+        if (playMatch(x.allocation, y.allocation, values, rule).result !== 'A') continue;
         const gap = x.rank - y.rank;
         if (!best || gap > best.gap) best = { x, y, gap };
       }
     return best;
-  }, [entries, values]);
+  }, [entries, values, rule]);
 
   const counter = chain[1];
   return (
@@ -59,9 +60,18 @@ export function WhyTab({ data }: { data: RoundData }) {
         <div className="grid gap-4 text-sm leading-relaxed text-stone-200 md:grid-cols-3">
           <div>
             <h4 className="mb-1 font-display font-bold text-gold-300">1. Every army has a weakness</h4>
-            To beat an army you only need more than half of the {V} points. Pick towers worth more than {V / 2}, put one soldier more than the enemy on each,
-            and abandon the rest. Finding the cheapest such set is a knapsack problem.
-            {isClassic(soldiers, values) && (
+            {rule === 'standard' ? (
+              <>
+                To beat an army you only need more of the {V} points than it gets. Pick towers worth more than {V / 2}, put one soldier more than the enemy on
+                each, and abandon the rest. Finding the cheapest such set is a knapsack problem.
+              </>
+            ) : (
+              <>
+                This round’s rule ({RULE_INFO[rule].name}) adds marching soldiers, bonuses or penalties, so there is no simple formula. The computer searches for a
+                counter-army instead, and it almost always finds one.
+              </>
+            )}
+            {isClassic(soldiers, values, rule) && (
               <>
                 {' '}
                 In the classic game we checked all <b className="text-gold-300">{countStrategies(100, 5).toLocaleString()}</b> possible armies: <b>every one</b> can
@@ -100,6 +110,7 @@ export function WhyTab({ data }: { data: RoundData }) {
             blue={{ name: sources.find((s) => s.key === sourceKey)?.label.replace(/^#\d+ /, '') ?? 'Target', allocation: start }}
             values={values}
             soldiers={soldiers}
+            rule={rule}
             compact
           />
         ) : (
@@ -123,7 +134,9 @@ export function WhyTab({ data }: { data: RoundData }) {
               </div>
             ))}
           </div>
-          <p className="text-xs text-stone-400">Each army is the best possible reply to the one before it. The chain never settles on a single “best” army.</p>
+          <p className="text-xs text-stone-400">
+            Each army is the {rule === 'standard' ? 'best possible' : 'best found'} reply to the one before it. The chain never settles on a single “best” army.
+          </p>
         </div>
       </Panel>
 
@@ -134,7 +147,7 @@ export function WhyTab({ data }: { data: RoundData }) {
               {[0, 1, 2].map((k) => {
                 const a = cycle[k];
                 const b = cycle[(k + 1) % 3];
-                const m = playMatch(a.allocation, b.allocation, values);
+                const m = playMatch(a.allocation, b.allocation, values, rule);
                 return (
                   <div key={k} className="flex items-center gap-3 rounded-xl bg-ink-950/50 p-2 text-sm">
                     <span className="w-28 truncate font-semibold text-gold-200">{a.player.nickname}</span>
@@ -159,7 +172,7 @@ export function WhyTab({ data }: { data: RoundData }) {
             <p className="text-sm leading-relaxed text-stone-200">
               <b className="text-gold-300">{paradox.x.player.nickname}</b> beat <b className="text-gold-300">{paradox.y.player.nickname}</b> head-to-head{' '}
               {(() => {
-                const m = playMatch(paradox.x.allocation, paradox.y.allocation, values);
+                const m = playMatch(paradox.x.allocation, paradox.y.allocation, values, rule);
                 return `${half(m.a2)}–${half(m.b2)}`;
               })()}
               , yet finished <b>#{paradox.x.rank}</b> while {paradox.y.player.nickname} finished <b>#{paradox.y.rank}</b>. What matters is how an army does

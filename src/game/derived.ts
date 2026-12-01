@@ -29,28 +29,55 @@ export function isOnline(p: Player, offsetMs: number, now = Date.now()) {
 export interface Standing {
   player: Player;
   rank: number;
-  points: number;
+  /** average tower points won per battle (the score) */
+  avg: number;
+  /** total tower points, doubled (ties give halves) */
+  tower2: number;
+  battles: number;
   wins: number;
   draws: number;
   losses: number;
 }
 
-const compareStanding = (a: Omit<Standing, 'rank'>, b: Omit<Standing, 'rank'>) =>
-  b.points - a.points || b.wins - a.wins || a.losses - b.losses;
+/** Average tower points per battle; 0 when no battles yet. */
+export const avgPerBattle = (tower2: number, battles: number) => (battles > 0 ? tower2 / 2 / battles : 0);
 
-/** Cumulative leaderboard, optionally "as it was" before one round. */
-export function standings(players: Player[], minus?: RoundReveal): Standing[] {
-  const rows = activePlayers(players).map((p) => {
-    const r = minus?.results.find((x) => x.playerId === p.id);
-    return {
-      player: p,
-      points: p.totalPoints - (r?.points ?? 0),
-      wins: p.totalWins - (r?.wins ?? 0),
-      draws: p.totalDraws - (r?.draws ?? 0),
-      losses: p.totalLosses - (r?.losses ?? 0),
-    };
+export function formatAvg(x: number) {
+  return x.toFixed(2);
+}
+
+const compareStanding = (a: Omit<Standing, 'rank'>, b: Omit<Standing, 'rank'>) =>
+  b.avg - a.avg || b.battles - a.battles || b.wins - a.wins;
+
+/**
+ * Cumulative leaderboard over all REVEALED rounds: total tower points won
+ * divided by battles fought. `excludeRoundId` gives the standings as they
+ * were before that round (for the animated leaderboard).
+ */
+export function standings(
+  s: { players: Player[]; rounds: Round[]; reveals: Record<string, RoundReveal> },
+  excludeRoundId?: string,
+): Standing[] {
+  const tot = new Map<string, { tower2: number; battles: number; wins: number; draws: number; losses: number }>();
+  for (const r of s.rounds) {
+    if (r.status !== 'revealed' || r.id === excludeRoundId) continue;
+    const rv = s.reveals[r.id];
+    if (!rv) continue;
+    for (const x of rv.results) {
+      const t = tot.get(x.playerId) ?? { tower2: 0, battles: 0, wins: 0, draws: 0, losses: 0 };
+      t.tower2 += x.towerPoints2;
+      t.battles += x.matches;
+      t.wins += x.wins;
+      t.draws += x.draws;
+      t.losses += x.losses;
+      tot.set(x.playerId, t);
+    }
+  }
+  const rows = activePlayers(s.players).map((p) => {
+    const t = tot.get(p.id) ?? { tower2: 0, battles: 0, wins: 0, draws: 0, losses: 0 };
+    return { player: p, ...t, avg: avgPerBattle(t.tower2, t.battles) };
   });
-  return competitionRanks(rows, (a, b) => compareStanding(a, b)).map(({ item, rank }) => ({ ...item, rank }));
+  return competitionRanks(rows, compareStanding).map(({ item, rank }) => ({ ...item, rank }));
 }
 
 export interface RoundStanding {
@@ -60,10 +87,10 @@ export interface RoundStanding {
   rank: number;
 }
 
-/** Ranking inside a single round: points, then tower points. */
+/** Ranking inside a single round: average tower points per battle. */
 export function roundStandings(reveal: RoundReveal, players: Player[]): RoundStanding[] {
   const rows = reveal.results.filter((r) => r.submitted);
-  return competitionRanks(rows, (a, b) => b.points - a.points || b.towerPoints2 - a.towerPoints2 || b.wins - a.wins).map(
+  return competitionRanks(rows, (a, b) => avgPerBattle(b.towerPoints2, b.matches) - avgPerBattle(a.towerPoints2, a.matches) || b.wins - a.wins).map(
     ({ item, rank }) => ({
       result: item,
       rank,

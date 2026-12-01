@@ -23,17 +23,13 @@ describe('playMatch', () => {
     expect(m.b2).toBe(24); // 3 + 4 + 5, doubled
     expect(m.result).toBe('B');
   });
-  it('equal armies split a tower’s points', () => {
+  it('a tied tower scores 0 for both', () => {
     const m = playMatch([10, 20, 30, 20, 20], [10, 20, 30, 20, 20], V5);
-    expect(m.a2).toBe(15);
-    expect(m.b2).toBe(15);
+    expect(m.a2).toBe(0);
+    expect(m.b2).toBe(0);
     expect(m.result).toBe('D');
-  });
-  it('half points can produce a draw', () => {
-    const m = playMatch([0, 0, 34, 33, 33], [1, 1, 32, 33, 33], V5);
-    expect(m.a2).toBe(15);
-    expect(m.b2).toBe(15);
-    expect(m.result).toBe('D');
+    const n = playMatch([0, 0, 34, 33, 33], [1, 1, 32, 33, 33], V5);
+    expect([n.a2, n.b2, n.result]).toEqual([6, 6, 'D']); // 3 v 1+2, towers 4 and 5 worth nothing
   });
   it('outcomeSign agrees with playMatch', () => {
     const rng = seededRng(3);
@@ -42,7 +38,7 @@ describe('playMatch', () => {
       const b = randomAllocation(100, 5, rng);
       const m = playMatch(a, b, V5);
       expect(outcomeSign(a, b, V5)).toBe(m.result === 'A' ? 1 : m.result === 'B' ? -1 : 0);
-      expect(m.a2 + m.b2).toBe(30);
+      expect(m.a2 + m.b2).toBeLessThanOrEqual(30);
     }
   });
 });
@@ -88,8 +84,6 @@ describe('scoreRound', () => {
       expect(r.points).toBe(3 * r.wins + r.draws);
       r.towerWins.forEach((w, i) => expect(w + r.towerTies[i]).toBeLessThanOrEqual(n - 1));
     }
-    const total2 = results.reduce((s, r) => s + r.towerPoints2, 0);
-    expect(total2).toBe(matchups.length * 30);
     const ts = towerStats(results, 5);
     ts.forEach((t) => expect(t.captureRate + t.tieRate).toBeCloseTo(1, 10));
   });
@@ -129,12 +123,14 @@ describe('bestResponse (counter-strategy)', () => {
     const all = allCompositions(12, 4);
     expect(all.length).toBe(countStrategies(12, 4));
     for (const target of all) {
-      let best = -1;
-      for (const b of all) best = Math.max(best, playMatch(b, target, values).a2);
+      let best = -Infinity;
+      for (const b of all) {
+        const m = playMatch(b, target, values);
+        best = Math.max(best, m.a2 - m.b2);
+      }
       const r = bestResponse(target, values, 12);
       expect(validateAllocation(r.allocation, 4, 12)).toBeNull();
-      expect(playMatch(r.allocation, target, values).a2).toBe(best);
-      expect(r.our2).toBe(best);
+      expect(r.our2 - r.their2).toBe(best);
     }
   });
   it('produces a valid army that beats the target when it says so', () => {
@@ -144,7 +140,7 @@ describe('bestResponse (counter-strategy)', () => {
       const t = randomAllocation(100, 5, rng);
       const r = bestResponse(t, V5, 100);
       expect(validateAllocation(r.allocation, 5, 100)).toBeNull();
-      expect(outcomeSign(r.allocation, t, V5)).toBe(r.beats ? 1 : r.our2 === 15 ? 0 : -1);
+      expect(outcomeSign(r.allocation, t, V5)).toBe(r.beats ? 1 : r.our2 === r.their2 ? 0 : -1);
       if (r.beats) beaten++;
     }
     expect(beaten).toBe(3000); // every random army has a counter
@@ -238,6 +234,69 @@ describe('classic game (100 soldiers, towers 1–5)', () => {
   it('but with two equal towers, 50/50 cannot be beaten (only tied)', () => {
     const r = bestResponse([50, 50], [1, 1], 100);
     expect(r.beats).toBe(false);
-    expect(r.our2).toBe(2);
+    expect(r.our2).toBe(r.their2);
+  });
+});
+
+describe('round rules', () => {
+  const V10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  it('Soldier Snowball: half of a winning army marches on, and chains', () => {
+    const m = playMatch([10, 0, 0], [0, 4, 6], [1, 2, 3], 'snowball');
+    // T1: 10 v 0 → A (+1), 5 march on. T2: 0+5 v 4 → A (+2), 2 march on. T3: 0+2 v 6 → B (+3)
+    expect(m.towers).toEqual(['A', 'A', 'B']);
+    expect(m.carryA).toEqual([0, 5, 2]);
+    expect(m.effA).toEqual([10, 5, 2]);
+    expect([m.a2 / 2, m.b2 / 2, m.result]).toEqual([3, 3, 'D']);
+    const tie = playMatch([5, 0], [5, 3], [1, 2], 'snowball'); // a tie moves nobody
+    expect(tie.carryA).toEqual([0, 0]);
+    expect(tie.towers).toEqual(['D', 'B']);
+  });
+  it('Deadly Defeats: the rule’s own example (lose 2, 3, 4, 7, 8 → −15)', () => {
+    const a = [10, 0, 0, 0, 10, 10, 0, 0, 10, 10];
+    const b = [0, 5, 5, 5, 0, 0, 5, 5, 0, 0];
+    const m = playMatch(a, b, V10, 'deadly');
+    expect(m.extrasA).toEqual([{ label: '3 back-to-back losses', points: -15 }]);
+    expect(m.a2 / 2).toBe(1 + 5 + 6 + 9 + 10 - 15);
+    expect(m.b2 / 2).toBe(2 + 3 + 4 + 7 + 8 - 10); // b lost 5–6 and 9–10
+    // a tie breaks a run of losses
+    const t = playMatch([0, 1, 0], [1, 1, 1], [1, 1, 1], 'deadly');
+    expect(t.extrasA).toEqual([]);
+    expect(playMatch([0, 0, 1], [1, 1, 0], [1, 1, 1], 'deadly').a2).toBe(2 * (1 - 5));
+  });
+  it('Bonus Bundles: several bonuses can stack', () => {
+    const a = [1, 1, 1, 1, 1, 0, 0, 1, 0, 0];
+    const b = [0, 0, 0, 0, 0, 1, 1, 0, 1, 1];
+    const m = playMatch(a, b, V10, 'bundles');
+    expect(m.extrasA.map((e) => e.label)).toEqual(['Powers of 2', 'Fibonacci']);
+    expect(m.a2 / 2).toBe(1 + 2 + 3 + 4 + 5 + 8 + 20 + 35);
+    expect(m.b2 / 2).toBe(6 + 7 + 9 + 10);
+    // a tie on tower 2 is not a win, so no bundle containing it pays
+    const n = playMatch([1, 1, 1, 1, 1, 0, 1, 1, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0], V10, 'bundles');
+    expect(n.extrasA).toEqual([]);
+  });
+  it('search-based counters are valid armies for every rule', () => {
+    const rng = seededRng(8);
+    for (const rule of ['snowball', 'deadly', 'bundles'] as const) {
+      for (let k = 0; k < 15; k++) {
+        const t = randomAllocation(100, 10, rng);
+        const r = bestResponse(t, V10, 100, rule);
+        expect(validateAllocation(r.allocation, 10, 100)).toBeNull();
+        expect(r.beats).toBe(r.our2 > r.their2);
+        expect(r.beats).toBe(true);
+      }
+    }
+  });
+  it('scoreRound uses the rule for every matchup', () => {
+    const rng = seededRng(31);
+    const entries = Array.from({ length: 12 }, (_, i) => ({ playerId: `p${i}`, allocation: randomAllocation(100, 10, rng) }));
+    for (const rule of ['standard', 'snowball', 'deadly', 'bundles'] as const) {
+      const { matchups } = scoreRound('r', entries, V10, rule);
+      for (const m of matchups) {
+        const a = entries.find((e) => e.playerId === m.playerA)!.allocation;
+        const b = entries.find((e) => e.playerId === m.playerB)!.allocation;
+        const d = playMatch(a, b, V10, rule);
+        expect([m.scoreA2, m.scoreB2, m.result]).toEqual([d.a2, d.b2, d.result]);
+      }
+    }
   });
 });

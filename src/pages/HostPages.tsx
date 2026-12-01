@@ -11,7 +11,7 @@ import { Button, Logo, Panel } from '../components/ui';
 
 export function HostCreate() {
   const nav = useNavigate();
-  const [settings, setSettings] = useState<GameSettings>({ soldiers: 100, towerValues: [1, 2, 3, 4, 5], durationSec: 90 });
+  const [settings, setSettings] = useState<GameSettings>({ soldiers: 100, towerValues: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], durationSec: 90, rule: 'standard' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = async () => {
@@ -23,6 +23,7 @@ export function HostCreate() {
         p_soldiers: settings.soldiers,
         p_tower_values: settings.towerValues,
         p_duration: settings.durationSec,
+        p_rule: settings.rule,
       });
       rememberHost(r.room_id, { code: r.code, recoveryKey: r.recovery_key });
       nav(`/host/${r.room_id}`);

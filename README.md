@@ -28,7 +28,8 @@ side by side. Demo mode runs only in that browser; it is not shared between devi
 
 1. Create a free project at https://supabase.com (a project dedicated to this game is simplest).
 2. **SQL Editor → New query**: paste the whole file
-   `supabase/migrations/20261125000000_blotto_arena.sql` and click **Run**.
+   `supabase/migrations/20261125000000_blotto_arena.sql` and click **Run**. Then do the same with
+   `supabase/migrations/20261201000000_round_rules.sql` (round types; ties score 0).
    (Or with the Supabase CLI: `supabase link --project-ref <ref>` then `supabase db push`.)
 3. **Authentication → Sign In / Providers → Anonymous sign-ins**: turn it **on**.
    Students never create accounts; each browser gets an anonymous session, which is how they reconnect.
@@ -96,9 +97,19 @@ without rewrite rules.
 8. Remove disruptive players from the **Players** tab or by hovering their name. **Close room** at the end
    shows the final podium.
 
-Rules: each army is compared with every other army. On each tower the larger army takes all its points; equal
-armies split them. More tower points wins the battle: **3** leaderboard points for a win, **1** for a draw,
-**0** for a loss.
+Rules: each army is compared with every other army. On each tower the larger army takes all its points; a tie
+scores 0 for both. Each round has a type (the host picks it; the default plan is 1 → 4):
+
+1. **Standard**: towers worth 1–10.
+2. **Soldier Snowball**: towers are fought from 1 upward; half of the winner's soldiers at a tower (rounded down)
+   join its army at the next tower, and it chains. A tie moves nobody.
+3. **Deadly Defeats**: −5 points for each two towers in a row you lose (losing 2, 3, 4, 7, 8 costs 15). A tie is
+   not a loss. Scores can go below 0.
+4. **Bonus Bundles**: win every tower of a bundle for a bonus: Powers of 2 (1, 2, 4, 8) +20, Primes (2, 3, 5, 7)
+   +25, Fibonacci (1, 2, 3, 5, 8) +35. Bonuses stack.
+ A player's **score is the average number of tower points won per battle** (total tower
+points ÷ battles fought, over all revealed rounds). Rounds a player skips don't count toward their average.
+Win/draw/loss records are still shown in the analytics.
 
 ---
 

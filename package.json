@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy:github": "npm run build && touch dist/.nojekyll && npx --yes gh-pages -d dist --dotfiles"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

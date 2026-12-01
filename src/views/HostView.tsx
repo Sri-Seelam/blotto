@@ -5,7 +5,7 @@ import type { GameSettings } from '../lib/types';
 import { activePlayers, avgPerBattle, currentRound, formatAvg, isOnline, roundStandings, standings } from '../game/derived';
 import { useSnapshot, type GameStore } from '../game/store';
 import { AnalyticsDashboard } from '../components/analytics/AnalyticsDashboard';
-import { BattleAnimation } from '../components/BattleAnimation';
+import { TopArmy } from '../components/TopArmy';
 import { Countdown } from '../components/Countdown';
 import { Leaderboard } from '../components/Leaderboard';
 import { RoomCodeCard } from '../components/RoomCodeCard';
@@ -377,22 +377,25 @@ function Revealed({ s, busy, onNext, onAnalytics }: { s: Snap; busy: boolean; on
   }, [reveal, s, round.id]);
   const after = useMemo(() => standings(s), [s]);
   if (!reveal) return <Center>Loading results…</Center>;
-  const [a, b] = ranked;
+  const winner = ranked[0];
   const top = ranked.slice(0, 5);
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-4">
-        {a && b && a.allocation && b.allocation ? (
-          <BattleAnimation
-            title={`Round ${round.number} · ${RULE_INFO[round.rule].name} · the top two clash`}
-            red={{ name: a.player?.nickname ?? '#1', allocation: a.allocation }}
-            blue={{ name: b.player?.nickname ?? '#2', allocation: b.allocation }}
+        {winner && winner.allocation ? (
+          <TopArmy
+            roundNo={round.number}
+            rule={round.rule}
+            names={ranked.filter((r) => r.rank === 1).map((r) => r.player?.nickname ?? '—')}
+            allocation={winner.allocation}
             values={round.towerValues}
             soldiers={round.soldiers}
-            rule={round.rule}
+            avg={avgPerBattle(winner.result.towerPoints2, winner.result.matches)}
+            battles={winner.result.matches}
+            wins={winner.result.wins}
           />
         ) : (
-          <Panel>Not enough armies for a battle this round.</Panel>
+          <Panel>No armies were submitted this round.</Panel>
         )}
         <Panel title="Top commanders this round">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

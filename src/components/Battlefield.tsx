@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { equalAllocation, randomAllocation } from '../lib/strategies';
 import type { Round } from '../lib/types';
 import { Countdown, useRemaining } from './Countdown';
-import { ArmyBars, Garrison, TowerArt } from './Tower';
+import { ArmyBars, TowerArt } from './Tower';
 import { Button, Modal } from './ui';
 import { RuleCard } from './RuleCard';
 
@@ -58,7 +58,6 @@ function TowerCard({
   useEffect(() => setText(String(count)), [count]);
   const minus = useHoldRepeat(() => onAdjust(-1));
   const plus = useHoldRepeat(() => onAdjust(1));
-  const unit = Math.max(1, Math.round(soldiers / 50));
   const share = soldiers ? count / soldiers : 0;
   return (
     <motion.div
@@ -66,8 +65,8 @@ function TowerCard({
       className="panel flex items-center gap-3 p-3 @3xl:flex-1 @3xl:flex-col @3xl:gap-2 @3xl:p-4"
       style={{ minWidth: 0 }}
     >
-      <div className="w-16 shrink-0 @3xl:w-full @3xl:max-w-[150px]">
-        <TowerArt value={value} scale={scale} fill={share} className="w-full drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]" />
+      <div className="w-16 shrink-0 @3xl:w-full @3xl:max-w-[100px]">
+        <TowerArt value={value} scale={scale} fill={0} className="w-full drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 @3xl:w-full">
         <div className="flex items-baseline justify-between gap-2">
@@ -115,10 +114,7 @@ function TowerCard({
           >
             −
           </button>
-          <div className="hidden flex-1 @3xl:block">
-            <Garrison count={count} unit={unit} max={50} />
-          </div>
-          <div className="flex-1 @3xl:hidden" />
+          <div className="flex-1" />
           <button
             type="button"
             aria-label={`Add a soldier to tower ${index + 1}`}
@@ -276,7 +272,7 @@ export function Battlefield({
         ))}
       </div>
 
-      <div className="sticky bottom-2 z-20">
+      <div className="sticky bottom-0 z-20 -mx-1 bg-gradient-to-t from-ink-950 via-ink-950/95 to-ink-950/0 px-1 pt-4 pb-2">
         <Button variant="gold" size="xl" className="w-full" disabled={status !== 'ready' || autoNote} onClick={() => setConfirm(true)}>
           {autoNote
             ? 'Time’s up — deploying your army…'

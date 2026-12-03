@@ -67,7 +67,7 @@ export function WhyTab({ data }: { data: RoundData }) {
               </>
             ) : (
               <>
-                This round’s rule ({RULE_INFO[rule].name}) adds marching soldiers, bonuses or penalties, so there is no simple formula. The computer searches for a
+                This round’s rule ({RULE_INFO[rule].name}) changes how points are scored, so there is no simple formula. The computer searches for a
                 counter-army instead, and it almost always finds one.
               </>
             )}

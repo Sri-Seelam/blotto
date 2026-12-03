@@ -1,4 +1,4 @@
-import { BUNDLES, DEADLY_PENALTY, type Rule } from './rules';
+import { BUNDLES, DEADLY_PENALTY, MULTIPLY_CAP, type Rule } from './rules';
 import type { Matchup, Outcome, RoundResult } from './types';
 
 /**
@@ -99,9 +99,25 @@ export function playMatch(a: number[], b: number[], values: number[], rule: Rule
       if (bundle.towers.every((t) => towers[t - 1] === 'B')) extrasB.push({ label: bundle.name, points: bundle.bonus });
     }
   }
+  if (rule === 'multiply') {
+    castleA = multiplyWon(towers, values, 'A');
+    castleB = multiplyWon(towers, values, 'B');
+  }
   const sa = castleA + extrasA.reduce((s, e) => s + e.points, 0);
   const sb = castleB + extrasB.reduce((s, e) => s + e.points, 0);
   return { a2: 2 * sa, b2: 2 * sb, result: sa > sb ? 'A' : sa < sb ? 'B' : 'D', towers, effA, effB, carryA, carryB, castleA, castleB, extrasA, extrasB };
+}
+
+/** Multiplicative Mayhem: product of the values of towers won (0 if none), capped. */
+export function multiplyWon(towers: Outcome[], values: number[], side: Outcome, upTo = towers.length): number {
+  let p = 1;
+  let any = false;
+  for (let i = 0; i < upTo; i++) {
+    if (towers[i] !== side) continue;
+    any = true;
+    p = Math.min(MULTIPLY_CAP, p * values[i]);
+  }
+  return any ? p : 0;
 }
 
 /** +1 if a beats b, 0 for a draw, -1 for a loss. */

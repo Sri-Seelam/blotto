@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useState } from 'react';
-import { playMatch } from '../lib/scoring';
+import { multiplyWon, playMatch } from '../lib/scoring';
 import type { Rule } from '../lib/rules';
 import { TowerArt, type Owner } from './Tower';
 import { Button } from './ui';
@@ -72,6 +72,11 @@ export function BattleAnimation({
     if (t === 'A') rs += values[i];
     else if (t === 'B') bs += values[i];
   });
+  if (rule === 'multiply') {
+    const done = Math.min(phase, T);
+    rs = multiplyWon(match.towers, values, 'A', done);
+    bs = multiplyWon(match.towers, values, 'B', done);
+  }
   if (phase > T) {
     rs = match.a2 / 2;
     bs = match.b2 / 2;
@@ -145,7 +150,7 @@ export function BattleAnimation({
                 </span>
               </div>
               <div className="h-4 text-center text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {decided ? (owner === 'tie' ? (thin ? 'tie' : 'tie · 0') : `+${v}`) : ''}
+                {decided ? (owner === 'tie' ? (thin ? 'tie' : 'tie · 0') : rule === 'multiply' ? `×${v}` : `+${v}`) : ''}
               </div>
               {rule === 'snowball' && (
                 <div className="h-4 text-center text-[10px] font-semibold text-gold-300">

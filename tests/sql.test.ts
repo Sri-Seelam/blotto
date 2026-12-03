@@ -63,6 +63,9 @@ beforeAll(async () => {
   const drafts = readFileSync('supabase/migrations/20261201120000_drafts_autosubmit.sql', 'utf8');
   await db.exec(drafts);
   await db.exec(drafts);
+  const mult = readFileSync('supabase/migrations/20261203000000_multiplicative.sql', 'utf8');
+  await db.exec(mult);
+  await db.exec(mult);
 }, 60_000);
 
 async function compareWithEngine(roundId: string, values: number[]) {
@@ -251,7 +254,7 @@ describe('Supabase migration', () => {
     await fails(rpc(HOST, 'start_round', [roomId, 100, arr(V10), 60, 'chaos']), /invalid_rule/);
     const rng = seededRng(2026);
     let n = 3;
-    for (const rule of ['standard', 'snowball', 'deadly', 'bundles']) {
+    for (const rule of ['standard', 'snowball', 'deadly', 'bundles', 'multiply']) {
       await rpc(HOST, 'reveal_round', [roomId]).catch(() => {});
       await rpc(HOST, 'start_round', [roomId, 100, arr(V10), 60, rule]);
       n++;
@@ -280,6 +283,9 @@ describe('Supabase migration', () => {
     // the Deadly Defeats example from the rules: lose towers 2, 3, 4, 7, 8 → −15
     const [ex] = await su<any>(`select * from private.battle('{10,0,0,0,10,10,0,0,10,10}', '{0,5,5,5,0,0,5,5,0,0}', '{1,2,3,4,5,6,7,8,9,10}', 'deadly')`);
     expect([ex.sa, ex.sb, ex.towers]).toEqual([31 - 15, 24 - 10, 'ABBBAABBAA']);
+    // Multiplicative Mayhem example from the rules: win towers 2, 5 and 10 → 100
+    const [mx] = await su<any>(`select * from private.battle('{0,9,0,0,9,0,0,0,0,9}', '{1,0,1,1,0,1,1,1,1,0}', '{1,2,3,4,5,6,7,8,9,10}', 'multiply')`);
+    expect([mx.sa, mx.sb]).toEqual([2 * 5 * 10, 1 * 3 * 4 * 6 * 7 * 8 * 9]);
   });
 
   it('partial armies, secret drafts, and auto-submit at the deadline', async () => {

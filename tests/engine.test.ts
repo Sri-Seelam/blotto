@@ -275,9 +275,16 @@ describe('round rules', () => {
     const n = playMatch([1, 1, 1, 1, 1, 0, 1, 1, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0], V10, 'bundles');
     expect(n.extrasA).toEqual([]);
   });
+  it('Multiplicative Mayhem: the rule’s own example, ties, and no wins', () => {
+    const m = playMatch([0, 9, 0, 0, 9, 0, 0, 0, 0, 9], [0, 0, 1, 1, 0, 1, 1, 1, 1, 0], V10, 'multiply');
+    expect(m.a2 / 2).toBe(2 * 5 * 10); // tower 1 is a 0–0 tie: not a win
+    expect(m.b2 / 2).toBe(3 * 4 * 6 * 7 * 8 * 9);
+    expect(playMatch([5, 5], [5, 5], [3, 4], 'multiply').a2).toBe(0); // all ties: nobody won anything
+    expect(playMatch([10, 0], [0, 10], [1, 4], 'multiply').a2 / 2).toBe(1); // winning only tower 1 scores 1
+  });
   it('search-based counters are valid armies for every rule', () => {
     const rng = seededRng(8);
-    for (const rule of ['snowball', 'deadly', 'bundles'] as const) {
+    for (const rule of ['snowball', 'deadly', 'bundles', 'multiply'] as const) {
       for (let k = 0; k < 15; k++) {
         const t = randomAllocation(100, 10, rng);
         const r = bestResponse(t, V10, 100, rule);
@@ -290,7 +297,7 @@ describe('round rules', () => {
   it('scoreRound uses the rule for every matchup', () => {
     const rng = seededRng(31);
     const entries = Array.from({ length: 12 }, (_, i) => ({ playerId: `p${i}`, allocation: randomAllocation(100, 10, rng) }));
-    for (const rule of ['standard', 'snowball', 'deadly', 'bundles'] as const) {
+    for (const rule of ['standard', 'snowball', 'deadly', 'bundles', 'multiply'] as const) {
       const { matchups } = scoreRound('r', entries, V10, rule);
       for (const m of matchups) {
         const a = entries.find((e) => e.playerId === m.playerA)!.allocation;

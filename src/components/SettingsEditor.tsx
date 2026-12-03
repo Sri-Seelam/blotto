@@ -32,6 +32,8 @@ export function settingsProblem(s: GameSettings): string | null {
   if (s.towerValues.some((v) => !Number.isInteger(v) || v < 1 || v > 100)) return 'Tower values must be whole numbers from 1 to 100.';
   if (!Number.isInteger(s.durationSec) || s.durationSec < 15 || s.durationSec > 900) return 'Round length must be 15–900 seconds.';
   if (s.rule === 'bundles' && s.towerValues.length < 8) return 'Bonus Bundles needs at least 8 towers (the bundles use towers 1–8).';
+  if (s.rule === 'multiply' && s.towerValues.reduce((p, v) => p * v, 1) > 10_000_000)
+    return 'Multiplicative Mayhem: the tower values multiplied together must be at most 10,000,000 (1 × 2 × … × 10 is 3,628,800).';
   return null;
 }
 
@@ -48,7 +50,7 @@ export function SettingsEditor({ value, onChange, disabled }: { value: GameSetti
     <div className="flex flex-col gap-4">
       <div>
         <div className="mb-1.5 text-[11px] font-semibold tracking-[0.16em] text-stone-400 uppercase">Round type</div>
-        <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
           {RULES.map((r) => (
             <button
               key={r}
